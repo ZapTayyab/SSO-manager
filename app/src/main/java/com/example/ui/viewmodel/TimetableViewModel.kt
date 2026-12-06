@@ -7,20 +7,29 @@ import androidx.lifecycle.viewModelScope
 import com.example.di.AppContainer
 import com.example.domain.AiRecommendationResult
 import com.example.domain.AutoUpdateLog
+import com.example.domain.ChatActionType
+import com.example.domain.ChatAppliedChange
+import com.example.domain.ChatCommandPlan
+import com.example.domain.ChatMessage
+import com.example.domain.ChatRole
+import com.example.domain.ChatbotResult
 import com.example.domain.CourseSession
 import com.example.domain.FacultyMember
 import com.example.domain.HistoricalExperience
 import com.example.domain.OptimizationGoal
+import com.example.domain.ParsedSessionDraft
 import com.example.domain.SavedSsoCredential
 import com.example.domain.ScheduleConflict
 import com.example.domain.ScheduleRecommendation
 import com.example.domain.Semester
 import com.example.domain.ThemeMode
+import com.example.domain.TimetableIntelligenceEngine
 import com.example.domain.WorkloadSummary
 import com.example.domain.conflict.TimetableConflictChecker
 import com.example.domain.repository.AuthRepository
 import com.example.domain.repository.PreferencesRepository
 import com.example.domain.repository.RecommendationAiRepository
+import com.example.domain.repository.TimetableChatbotRepository
 import com.example.domain.repository.TimetableRepository
 import com.example.domain.usecase.AnalyzeTimetableUseCase
 import com.example.domain.usecase.AutoResolveConflictsUseCase
@@ -78,7 +87,10 @@ data class MainUiState(
     val viewMode: TimetableViewMode = TimetableViewMode.WEEK_GRID,
     val searchQuery: String = "",
     val dismissedRecommendationIds: Set<String> = emptySet(),
-    val loginError: String? = null
+    val loginError: String? = null,
+    val chatMessages: List<ChatMessage> = emptyList(),
+    val isChatSending: Boolean = false,
+    val isGroqConfigured: Boolean = false
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -87,6 +99,7 @@ class TimetableViewModel(
     private val timetableRepository: TimetableRepository,
     private val preferencesRepository: PreferencesRepository,
     private val aiRepository: RecommendationAiRepository,
+    private val chatbotRepository: TimetableChatbotRepository,
     private val checkSessionConflictUseCase: CheckSessionConflictUseCase,
     private val analyzeTimetableUseCase: AnalyzeTimetableUseCase,
     private val autoResolveConflictsUseCase: AutoResolveConflictsUseCase,
@@ -102,6 +115,8 @@ class TimetableViewModel(
     private val _loginError = MutableStateFlow<String?>(null)
     private val _isInitialized = MutableStateFlow(false)
     private val _pendingSignIn = MutableStateFlow<PendingSignInRequest?>(null)
+    private val _chatMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
+    private val _isChatSending = MutableStateFlow(false)
 
     private var lastSnapshotForUndo: Pair<String, List<CourseSession>>? = null
     private var lastAlertedConflictSignature: String? = null
@@ -246,12 +261,17 @@ class TimetableViewModel(
         )
     }
 
+    private val chatStateFlow = combine(_chatMessages, _isChatSending) { messages, sending ->
+        messages to sending
+    }
+
     val uiState: StateFlow<MainUiState> = combine(
         authAndMetaFlow,
         scheduleInputFlow,
         analysisFlow,
-        uiControlsFlow
-    ) { meta, sched, analysis, controls ->
+        uiControlsFlow,
+        chatStateFlow
+    ) { meta, sched, analysis, controls, (chatMessages, isChatSending) ->
         val filteredAiResult = controls.aiResult?.let { result ->
             result.copy(
                 recommendations = result.recommendations.filterNot { it.id in controls.dismissedIds }
@@ -279,12 +299,15 @@ class TimetableViewModel(
             viewMode = controls.viewMode,
             searchQuery = controls.searchQuery,
             dismissedRecommendationIds = controls.dismissedIds,
-            loginError = controls.loginError
+            loginError = controls.loginError,
+            chatMessages = chatMessages,
+            isChatSending = isChatSending,
+            isGroqConfigured = chatbotRepository.isConfigured()
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
-        initialValue = MainUiState()
+        initialValue = MainUiState(isGroqConfigured = chatbotRepository.isConfigured())
     )
 
     fun toggleLightDarkMode(currentlyDark: Boolean) {
@@ -359,6 +382,7 @@ class TimetableViewModel(
         viewModelScope.launch {
             _aiResult.value = null
             _dismissedRecIds.value = emptySet()
+            _chatMessages.value = emptyList()
             lastSnapshotForUndo = null
             authRepository.signOut(clearSavedCredentials)
         }
@@ -616,6 +640,297 @@ class TimetableViewModel(
         }
     }
 
+    fun clearChatHistory() {
+        _chatMessages.value = emptyList()
+    }
+
+    fun sendChatInstruction(rawInstruction: String) {
+        val instruction = rawInstruction.trim()
+        if (instruction.isEmpty() || _isChatSending.value) return
+
+        val state = uiState.value
+        val faculty = state.activeFaculty ?: return
+        val semester = state.selectedSemester ?: return
+
+        val historyBefore = _chatMessages.value
+        val userMsg = ChatMessage(
+            id = "msg_${UUID.randomUUID().toString().take(8)}",
+            role = ChatRole.USER,
+            text = instruction,
+            timestampMillis = System.currentTimeMillis()
+        )
+        _chatMessages.value = historyBefore + userMsg
+        _isChatSending.value = true
+
+        viewModelScope.launch {
+            try {
+                when (
+                    val result = chatbotRepository.sendInstruction(
+                        userInstruction = instruction,
+                        conversationHistory = historyBefore,
+                        faculty = faculty,
+                        semester = semester,
+                        facultySessions = state.sessions,
+                        allSemesterSessions = state.allSemesterSessions,
+                        conflicts = state.conflicts
+                    )
+                ) {
+                    is ChatbotResult.MissingApiKey -> {
+                        appendAssistantMessage(
+                            text = "Groq API key is not configured yet. Add GROQ_API_KEY in the Secrets panel in AI Studio, then rebuild to chat and automate your timetable.",
+                            isError = true
+                        )
+                    }
+                    is ChatbotResult.Error -> {
+                        appendAssistantMessage(
+                            text = result.message,
+                            isError = true
+                        )
+                    }
+                    is ChatbotResult.Success -> {
+                        val applied = executeChatCommandPlan(
+                            plan = result.plan,
+                            faculty = faculty,
+                            semester = semester,
+                            currentSessions = state.sessions,
+                            allSemesterSessions = state.allSemesterSessions,
+                            historicalExperiences = state.historicalExperiences,
+                            conflictsBefore = state.conflicts.size
+                        )
+                        appendAssistantMessage(
+                            text = result.plan.reply,
+                            appliedChange = applied,
+                            isError = false
+                        )
+                        if (applied != null) {
+                            _snackbarEvents.emit(
+                                UiBannerMessage(
+                                    message = applied.summaryTitle,
+                                    canUndo = applied.canUndo
+                                )
+                            )
+                        }
+                    }
+                }
+            } finally {
+                _isChatSending.value = false
+            }
+        }
+    }
+
+    private suspend fun executeChatCommandPlan(
+        plan: ChatCommandPlan,
+        faculty: FacultyMember,
+        semester: Semester,
+        currentSessions: List<CourseSession>,
+        allSemesterSessions: List<CourseSession>,
+        historicalExperiences: List<HistoricalExperience>,
+        conflictsBefore: Int
+    ): ChatAppliedChange? {
+        val otherFacultySessions = allSemesterSessions.filter { it.facultyId != faculty.id }
+        val now = System.currentTimeMillis()
+
+        return when (plan.action) {
+            ChatActionType.NONE -> null
+
+            ChatActionType.AUTO_RESOLVE_CONFLICTS -> {
+                lastSnapshotForUndo = semester.id to currentSessions
+                val outcome = autoResolveConflictsUseCase(
+                    faculty = faculty,
+                    semesterId = semester.id,
+                    goal = plan.optimizationGoal
+                )
+                val updatedSessions = outcome.updatedSessions
+                val conflictsAfter = TimetableIntelligenceEngine.detectConflicts(
+                    faculty = faculty,
+                    facultySessions = updatedSessions,
+                    allSemesterSessions = otherFacultySessions + updatedSessions,
+                    historicalExperiences = historicalExperiences
+                ).size
+                ChatAppliedChange(
+                    actionType = plan.action,
+                    summaryTitle = if (outcome.resolvedCount > 0) {
+                        "Resolved ${outcome.resolvedCount} session(s)"
+                    } else {
+                        plan.summaryTitle
+                    },
+                    affectedSessionCount = outcome.resolvedCount,
+                    conflictsBefore = conflictsBefore,
+                    conflictsAfter = conflictsAfter,
+                    canUndo = outcome.resolvedCount > 0
+                )
+            }
+
+            ChatActionType.REPLACE_TIMETABLE -> {
+                if (plan.sessions.isEmpty()) return null
+                lastSnapshotForUndo = semester.id to currentSessions
+                val draftSessions = plan.sessions.map { draft ->
+                    draftToCourseSession(
+                        draft = draft,
+                        facultyId = faculty.id,
+                        semesterId = semester.id,
+                        note = "Created by Groq AI Copilot",
+                        now = now
+                    )
+                }
+                // Run a deterministic clash-removal pass if any severe overlap slipped into Groq's draft
+                val initialConflicts = TimetableIntelligenceEngine.detectConflicts(
+                    faculty = faculty,
+                    facultySessions = draftSessions,
+                    allSemesterSessions = otherFacultySessions + draftSessions,
+                    historicalExperiences = historicalExperiences
+                )
+                val finalSessions = if (initialConflicts.any { it.type.isSevere }) {
+                    TimetableIntelligenceEngine.autoResolveConflicts(
+                        faculty = faculty,
+                        facultySessions = draftSessions,
+                        allSemesterSessions = otherFacultySessions + draftSessions,
+                        historicalExperiences = historicalExperiences,
+                        goal = plan.optimizationGoal
+                    ).updatedSessions
+                } else {
+                    draftSessions
+                }
+
+                timetableRepository.replaceFacultySemesterSessions(
+                    facultyId = faculty.id,
+                    semesterId = semester.id,
+                    newSessions = finalSessions,
+                    actionTitle = plan.summaryTitle,
+                    summary = "Groq AI Copilot created ${finalSessions.size} sessions for ${semester.name}."
+                )
+                val conflictsAfter = TimetableIntelligenceEngine.detectConflicts(
+                    faculty = faculty,
+                    facultySessions = finalSessions,
+                    allSemesterSessions = otherFacultySessions + finalSessions,
+                    historicalExperiences = historicalExperiences
+                ).size
+                ChatAppliedChange(
+                    actionType = plan.action,
+                    summaryTitle = plan.summaryTitle,
+                    affectedSessionCount = finalSessions.size,
+                    conflictsBefore = conflictsBefore,
+                    conflictsAfter = conflictsAfter,
+                    canUndo = true
+                )
+            }
+
+            ChatActionType.UPSERT_SESSIONS -> {
+                if (plan.sessions.isEmpty()) return null
+                lastSnapshotForUndo = semester.id to currentSessions
+                val mutableMap = currentSessions.associateBy { it.id }.toMutableMap()
+                plan.sessions.forEach { draft ->
+                    val existing = draft.existingId?.let { mutableMap[it] }
+                    val session = draftToCourseSession(
+                        draft = draft,
+                        facultyId = faculty.id,
+                        semesterId = semester.id,
+                        note = "Updated by Groq AI Copilot",
+                        now = now,
+                        resolvedId = existing?.id
+                    )
+                    mutableMap[session.id] = session
+                }
+                val merged = mutableMap.values
+                    .sortedWith(compareBy<CourseSession> { it.dayOfWeek }.thenBy { it.startMinuteOfDay })
+                timetableRepository.replaceFacultySemesterSessions(
+                    facultyId = faculty.id,
+                    semesterId = semester.id,
+                    newSessions = merged,
+                    actionTitle = plan.summaryTitle,
+                    summary = "Groq AI Copilot updated ${plan.sessions.size} session(s) in ${semester.name}."
+                )
+                val conflictsAfter = TimetableIntelligenceEngine.detectConflicts(
+                    faculty = faculty,
+                    facultySessions = merged,
+                    allSemesterSessions = otherFacultySessions + merged,
+                    historicalExperiences = historicalExperiences
+                ).size
+                ChatAppliedChange(
+                    actionType = plan.action,
+                    summaryTitle = plan.summaryTitle,
+                    affectedSessionCount = plan.sessions.size,
+                    conflictsBefore = conflictsBefore,
+                    conflictsAfter = conflictsAfter,
+                    canUndo = true
+                )
+            }
+
+            ChatActionType.DELETE_SESSIONS -> {
+                if (plan.deleteSessionIds.isEmpty()) return null
+                val idsToRemove = plan.deleteSessionIds.toSet()
+                val remaining = currentSessions.filterNot { it.id in idsToRemove }
+                val removedCount = currentSessions.size - remaining.size
+                if (removedCount == 0) return null
+                lastSnapshotForUndo = semester.id to currentSessions
+                timetableRepository.replaceFacultySemesterSessions(
+                    facultyId = faculty.id,
+                    semesterId = semester.id,
+                    newSessions = remaining,
+                    actionTitle = plan.summaryTitle,
+                    summary = "Groq AI Copilot removed $removedCount session(s) from ${semester.name}."
+                )
+                val conflictsAfter = TimetableIntelligenceEngine.detectConflicts(
+                    faculty = faculty,
+                    facultySessions = remaining,
+                    allSemesterSessions = otherFacultySessions + remaining,
+                    historicalExperiences = historicalExperiences
+                ).size
+                ChatAppliedChange(
+                    actionType = plan.action,
+                    summaryTitle = plan.summaryTitle,
+                    affectedSessionCount = removedCount,
+                    conflictsBefore = conflictsBefore,
+                    conflictsAfter = conflictsAfter,
+                    canUndo = true
+                )
+            }
+        }
+    }
+
+    private fun draftToCourseSession(
+        draft: ParsedSessionDraft,
+        facultyId: String,
+        semesterId: String,
+        note: String,
+        now: Long,
+        resolvedId: String? = null
+    ): CourseSession = CourseSession(
+        id = resolvedId ?: draft.existingId ?: "ses_${UUID.randomUUID().toString().take(8)}",
+        facultyId = facultyId,
+        semesterId = semesterId,
+        courseCode = draft.courseCode,
+        courseTitle = draft.courseTitle,
+        section = draft.section,
+        sessionType = draft.sessionType,
+        dayOfWeek = draft.dayOfWeek,
+        startMinuteOfDay = draft.startMinuteOfDay,
+        durationMinutes = draft.durationMinutes,
+        roomCode = draft.roomCode,
+        building = draft.building,
+        enrolledStudents = draft.enrolledStudents,
+        capacity = (draft.enrolledStudents + 15).coerceAtLeast(30),
+        isLocked = draft.isLocked,
+        sourceNote = note,
+        updatedAtMillis = now
+    )
+
+    private fun appendAssistantMessage(
+        text: String,
+        appliedChange: ChatAppliedChange? = null,
+        isError: Boolean = false
+    ) {
+        val msg = ChatMessage(
+            id = "msg_${UUID.randomUUID().toString().take(8)}",
+            role = ChatRole.ASSISTANT,
+            text = text,
+            timestampMillis = System.currentTimeMillis(),
+            appliedChange = appliedChange,
+            isError = isError
+        )
+        _chatMessages.value = _chatMessages.value + msg
+    }
+
     private data class AuthAndMetaTuple(
         val isInitialized: Boolean,
         val themeMode: ThemeMode,
@@ -662,6 +977,7 @@ class TimetableViewModel(
                         timetableRepository = container.timetableRepository,
                         preferencesRepository = container.preferencesRepository,
                         aiRepository = container.aiRepository,
+                        chatbotRepository = container.chatbotRepository,
                         checkSessionConflictUseCase = container.checkSessionConflictUseCase,
                         analyzeTimetableUseCase = container.analyzeTimetableUseCase,
                         autoResolveConflictsUseCase = container.autoResolveConflictsUseCase,

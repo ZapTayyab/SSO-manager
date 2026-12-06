@@ -1,13 +1,23 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,21 +26,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -40,19 +52,31 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.HistoricalExperience
 import com.example.domain.OptimizationGoal
 import com.example.domain.RecommendationCategory
 import com.example.domain.ScheduleRecommendation
 import com.example.domain.TimetableFormatters
+import com.example.ui.theme.BentoLavender
+import com.example.ui.theme.BentoLavenderInk
+import com.example.ui.theme.BentoLime
+import com.example.ui.theme.BentoLimeInk
+import com.example.ui.theme.BentoPink
+import com.example.ui.theme.BentoPinkInk
 import com.example.ui.viewmodel.MainUiState
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -91,102 +115,369 @@ fun InsightsScreen(
     var selectedTargetId by remember(draftTargetDefault) { mutableStateOf(draftTargetDefault) }
     var selectedGoal by remember { mutableStateOf(OptimizationGoal.BALANCE_WORKLOAD) }
 
+    // Progressive disclosure toggles — keep long copy hidden until tapped
+    var showPreparer by rememberSaveable { mutableStateOf(false) }
+    var showSummary by rememberSaveable { mutableStateOf(false) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    var expandedRecId by rememberSaveable { mutableStateOf<String?>(null) }
+    var expandedExpId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val recs = uiState.aiResult?.recommendations.orEmpty()
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item(key = "insights_header") {
-            SectionEditorialHeader(
-                eyebrow = "AI Schedule Intelligence",
-                title = "Historical Advisor",
-                subtitle = "Intelligent recommendations for ${uiState.selectedSemester?.name ?: "current term"}",
-                trailingContent = {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-                        )
+        // Asymmetric 3-Card Bento Grid directly mirroring the AI Buddy template
+        item(key = "advisor_bento_grid") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Tall left Electric Lime card: Prepare Next Term
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .height(172.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable(role = Role.Button) { showPreparer = !showPreparer }
+                        .testTag("toggle_preparer_card"),
+                    shape = RoundedCornerShape(24.dp),
+                    color = BentoLime
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        IconButton(
-                            onClick = onRefreshRecommendations,
-                            enabled = !uiState.isGeneratingAi,
-                            modifier = Modifier.testTag("refresh_ai_button")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(BentoLimeInk.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoFixHigh,
+                                    contentDescription = null,
+                                    tint = BentoLimeInk,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                             Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = "Refresh recommendations",
-                                tint = MaterialTheme.colorScheme.primary
+                                imageVector = if (showPreparer) Icons.Filled.ExpandLess else Icons.Filled.NorthEast,
+                                contentDescription = "Toggle semester preparer",
+                                tint = BentoLimeInk,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Text(
+                            text = "Prepare\nTerm",
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                lineHeight = 28.sp,
+                                letterSpacing = (-0.5).sp
+                            ),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = BentoLimeInk
+                        )
+                    }
+                }
+
+                // Right column: Lavender (Refresh AI) + Pink (Summary)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(80.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .clickable(
+                                enabled = !uiState.isGeneratingAi,
+                                role = Role.Button,
+                                onClick = onRefreshRecommendations
+                            )
+                            .testTag("refresh_ai_button"),
+                        shape = RoundedCornerShape(22.dp),
+                        color = BentoLavender
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(BentoLavenderInk.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (uiState.isGeneratingAi) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(14.dp),
+                                            strokeWidth = 2.dp,
+                                            color = BentoLavenderInk
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Filled.Refresh,
+                                            contentDescription = "Refresh recommendations",
+                                            tint = BentoLavenderInk,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    imageVector = Icons.Filled.NorthEast,
+                                    contentDescription = null,
+                                    tint = BentoLavenderInk,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            Text(
+                                text = if (uiState.isGeneratingAi) "Scanning…" else "Refresh AI",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = BentoLavenderInk,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(80.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .clickable(role = Role.Button) { showSummary = !showSummary }
+                            .testTag("toggle_summary_card"),
+                        shape = RoundedCornerShape(22.dp),
+                        color = BentoPink
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(BentoPinkInk.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = BentoPinkInk,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (showSummary) Icons.Filled.ExpandLess else Icons.Filled.NorthEast,
+                                    contentDescription = "Toggle AI summary",
+                                    tint = BentoPinkInk,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            Text(
+                                text = "AI Brief",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = BentoPinkInk,
+                                maxLines = 1
                             )
                         }
                     }
                 }
-            )
+            }
         }
 
-        item(key = "sample_ai_notice") {
-            SampleAiNoticeBanner(customNotice = uiState.aiResult?.noticeMessage)
-        }
-
-        item(key = "executive_summary") {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        // Hidden AI Summary & Notice — revealed when user taps "AI Brief"
+        item(key = "collapsible_summary") {
+            AnimatedVisibility(
+                visible = showSummary,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                        Text(
-                            text = "Schedule Synthesis",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                    if (uiState.isGeneratingAi) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Text(
-                                text = "Analyzing historical timetables & room occupancy...",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
-                    } else {
                         Text(
                             text = uiState.aiResult?.executiveSummary
-                                ?: "Tap refresh to analyze your timetable against historical teaching records.",
+                                ?: "Tap Refresh AI to analyze your schedule.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                        val notice = uiState.aiResult?.noticeMessage
+                        if (!notice.isNullOrBlank()) {
+                            Text(
+                                text = notice,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
         }
 
-        val recs = uiState.aiResult?.recommendations.orEmpty()
-        if (recs.isNotEmpty()) {
-            item(key = "recs_title") {
+        // Hidden New Semester Preparer — revealed when user taps "Prepare Term"
+        item(key = "collapsible_preparer") {
+            AnimatedVisibility(
+                visible = showPreparer,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, BentoLime.copy(alpha = 0.55f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("From", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            semestersWithHistory.forEach { sem ->
+                                FilterChip(
+                                    selected = selectedSourceId == sem.id,
+                                    onClick = { selectedSourceId = sem.id },
+                                    label = { Text(sem.name) }
+                                )
+                            }
+                        }
+
+                        Text("To", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            uiState.semesters.filter { it.status != "HISTORICAL" }.forEach { sem ->
+                                FilterChip(
+                                    selected = selectedTargetId == sem.id,
+                                    onClick = { selectedTargetId = sem.id },
+                                    label = { Text(sem.name) }
+                                )
+                            }
+                        }
+
+                        Text("Priority", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OptimizationGoal.entries.forEach { goal ->
+                                FilterChip(
+                                    selected = selectedGoal == goal,
+                                    onClick = { selectedGoal = goal },
+                                    label = { Text(goal.label) }
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                onPrepareNewSemester(selectedSourceId, selectedTargetId, selectedGoal)
+                                showPreparer = false
+                                onNavigateToTimetable()
+                            },
+                            enabled = !uiState.isPreparingSemester && selectedSourceId != selectedTargetId,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = BentoLime,
+                                contentColor = BentoLimeInk
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("prepare_semester_button")
+                        ) {
+                            if (uiState.isPreparingSemester) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = BentoLimeInk
+                                )
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.action_prepare_semester),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Suggestions list — single-line pill rows, tap to expand rationale & actions
+        item(key = "recs_header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = "Recommended Timetable Updates (${recs.size})",
-                    style = MaterialTheme.typography.titleMedium
+                    text = "Suggestions",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${recs.size}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+
+        if (recs.isNotEmpty()) {
             items(recs, key = { it.id }) { rec ->
-                RecommendationCard(
+                val isOpen = expandedRecId == rec.id
+                ExpandableRecommendationRow(
                     recommendation = rec,
+                    isExpanded = isOpen,
+                    onToggleExpand = { expandedRecId = if (isOpen) null else rec.id },
                     onApply = { onApplyRecommendation(rec) },
                     onDismiss = { onDismissRecommendation(rec.id) }
                 )
@@ -194,250 +485,215 @@ fun InsightsScreen(
         } else if (!uiState.isGeneratingAi) {
             item(key = "no_recs") {
                 Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                    shape = MaterialTheme.shapes.medium
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Check,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(BentoLime),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = BentoLimeInk,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                         Text(
-                            text = "No pending slot optimizations for ${uiState.selectedSemester?.name ?: "this term"}.",
+                            text = "Schedule looks balanced",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
             }
         }
 
-        item(key = "semester_preparer") {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                shape = MaterialTheme.shapes.large
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+        // Past Terms — collapsed by default, tap header to reveal
+        if (uiState.historicalExperiences.isNotEmpty()) {
+            item(key = "history_toggle") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button) { showHistory = !showHistory }
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.AutoFixHigh,
+                            imageVector = Icons.Filled.History,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
-                        Column {
-                            Text(
-                                text = "New Semester Auto-Preparer",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = "Minimize manual setup by drafting from historical experience",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = "History (${uiState.historicalExperiences.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
-
-                    Text("Source Historical Term", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        semestersWithHistory.forEach { sem ->
-                            FilterChip(
-                                selected = selectedSourceId == sem.id,
-                                onClick = { selectedSourceId = sem.id },
-                                label = { Text(sem.name) }
-                            )
-                        }
-                    }
-
-                    Text("Target Semester", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        uiState.semesters.filter { it.status != "HISTORICAL" }.forEach { sem ->
-                            FilterChip(
-                                selected = selectedTargetId == sem.id,
-                                onClick = { selectedTargetId = sem.id },
-                                label = { Text("${sem.name} (${sem.status.lowercase()})") }
-                            )
-                        }
-                    }
-
-                    Text("Optimization Priority", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        OptimizationGoal.entries.forEach { goal ->
-                            FilterChip(
-                                selected = selectedGoal == goal,
-                                onClick = { selectedGoal = goal },
-                                label = { Text(goal.label) }
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = {
-                            onPrepareNewSemester(selectedSourceId, selectedTargetId, selectedGoal)
-                            onNavigateToTimetable()
-                        },
-                        enabled = !uiState.isPreparingSemester && selectedSourceId != selectedTargetId,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("prepare_semester_button")
-                    ) {
-                        if (uiState.isPreparingSemester) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Filled.AutoFixHigh,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.action_prepare_semester))
-                        }
-                    }
-                }
-            }
-        }
-
-        if (uiState.historicalExperiences.isNotEmpty()) {
-            item(key = "history_header") {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.History,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
                     Text(
-                        text = "Historical Teaching Experience",
-                        style = MaterialTheme.typography.titleMedium
+                        text = if (showHistory) "Hide" else "See all",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            items(uiState.historicalExperiences, key = { it.id }) { exp ->
-                HistoricalExperienceCard(exp)
+
+            if (showHistory) {
+                items(uiState.historicalExperiences, key = { it.id }) { exp ->
+                    val isOpen = expandedExpId == exp.id
+                    ExpandableHistoryRow(
+                        experience = exp,
+                        isExpanded = isOpen,
+                        onToggle = { expandedExpId = if (isOpen) null else exp.id }
+                    )
+                }
             }
         }
 
-        item(key = "insights_bottom_spacer") { Spacer(modifier = Modifier.height(92.dp)) }
+        item(key = "insights_bottom_spacer") { Spacer(modifier = Modifier.height(104.dp)) }
     }
 }
 
 @Composable
-private fun RecommendationCard(
+private fun ExpandableRecommendationRow(
     recommendation: ScheduleRecommendation,
+    isExpanded: Boolean,
+    onToggleExpand: () -> Unit,
     onApply: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val badgeColor = when (recommendation.category) {
-        RecommendationCategory.CONFLICT_RESOLUTION -> MaterialTheme.colorScheme.error
-        RecommendationCategory.HISTORICAL_OPTIMIZATION -> MaterialTheme.colorScheme.secondary
-        RecommendationCategory.WORKLOAD_BALANCE -> MaterialTheme.colorScheme.primary
-        RecommendationCategory.ROOM_FIT -> MaterialTheme.colorScheme.tertiary
+    val (badgeBg, badgeInk) = when (recommendation.category) {
+        RecommendationCategory.CONFLICT_RESOLUTION -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+        RecommendationCategory.HISTORICAL_OPTIMIZATION -> BentoLime to BentoLimeInk
+        RecommendationCategory.WORKLOAD_BALANCE -> BentoLavender to BentoLavenderInk
+        RecommendationCategory.ROOM_FIT -> BentoPink to BentoPinkInk
     }
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClick = onToggleExpand),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Surface(
-                    color = badgeColor.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(8.dp)
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(badgeBg),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = recommendation.impactBadge,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = badgeColor,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    Icon(
+                        imageVector = Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        tint = badgeInk,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-                Text(
-                    text = "${recommendation.confidencePercent}% match",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Text(
-                text = recommendation.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                text = recommendation.rationale,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.small
-            ) {
-                Text(
-                    text = "Precedent: ${recommendation.historicalPrecedent}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(10.dp)
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .weight(0.8f)
-                        .testTag("dismiss_rec_${recommendation.id}")
-                ) {
-                    Text("Dismiss")
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = recommendation.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = if (isExpanded) 3 else 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${recommendation.impactBadge} · ${recommendation.confidencePercent}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
                 }
-                Button(
-                    onClick = onApply,
-                    modifier = Modifier
-                        .weight(1.2f)
-                        .testTag("apply_rec_${recommendation.id}")
+                Icon(
+                    imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (isExpanded) "Collapse" else "Expand",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(
+                    modifier = Modifier.padding(start = 48.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Apply Update")
+                    Text(
+                        text = recommendation.rationale,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            text = recommendation.historicalPrecedent,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .weight(0.8f)
+                                .testTag("dismiss_rec_${recommendation.id}")
+                        ) {
+                            Text("Dismiss")
+                        }
+                        Button(
+                            onClick = onApply,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = BentoLime,
+                                contentColor = BentoLimeInk
+                            ),
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .testTag("apply_rec_${recommendation.id}")
+                        ) {
+                            Text("Apply", fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }
@@ -445,14 +701,23 @@ private fun RecommendationCard(
 }
 
 @Composable
-private fun HistoricalExperienceCard(experience: HistoricalExperience) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+private fun ExpandableHistoryRow(
+    experience: HistoricalExperience,
+    isExpanded: Boolean,
+    onToggle: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(role = Role.Button, onClick = onToggle),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -462,7 +727,10 @@ private fun HistoricalExperienceCard(experience: HistoricalExperience) {
                 Text(
                     text = "${experience.courseCode} · ${experience.semesterName}",
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -470,27 +738,37 @@ private fun HistoricalExperienceCard(experience: HistoricalExperience) {
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Star,
-                        contentDescription = "Satisfaction rating",
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(16.dp)
+                        contentDescription = null,
+                        tint = BentoLime,
+                        modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "${experience.satisfactionScore} · ${experience.attendanceRate}% att.",
+                        text = "${experience.satisfactionScore}",
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
+                    )
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
-            Text(
-                text = "${TimetableFormatters.formatSlotLabel(experience.dayOfWeek, experience.startMinuteOfDay)} in ${experience.roomCode} (${experience.building})",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = experience.lessonLearnedNote,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            AnimatedVisibility(visible = isExpanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "${TimetableFormatters.formatSlotLabel(experience.dayOfWeek, experience.startMinuteOfDay)} · ${experience.roomCode} (${experience.attendanceRate}%)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = experience.lessonLearnedNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
     }
 }

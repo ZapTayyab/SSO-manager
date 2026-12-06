@@ -1,7 +1,13 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,16 +22,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DataObject
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,17 +48,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.domain.ThemeMode
 import com.example.domain.TimetableFormatters
+import com.example.ui.theme.BentoLavender
+import com.example.ui.theme.BentoLavenderInk
+import com.example.ui.theme.BentoLime
+import com.example.ui.theme.BentoLimeInk
+import com.example.ui.theme.BentoPink
+import com.example.ui.theme.BentoPinkInk
 import com.example.ui.viewmodel.MainUiState
 import kotlin.math.roundToInt
 
@@ -84,100 +100,148 @@ fun ProfileScreen(
     var avoidBuildings by remember(faculty) { mutableStateOf(faculty.avoidBackToBackBuildings) }
     var preferMorning by remember(faculty) { mutableStateOf(faculty.preferMorningLectures) }
 
+    // Progressive disclosure: hide details & sliders until the user clicks a row
+    var showIdentityDetails by rememberSaveable { mutableStateOf(false) }
+    var showThemeModes by rememberSaveable { mutableStateOf(false) }
+    var showRules by rememberSaveable { mutableStateOf(false) }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "profile_header") {
-            SectionEditorialHeader(
-                eyebrow = "Institutional Credentials",
-                title = "Faculty SSO & Preferences",
-                subtitle = "Manage identity cache, theme appearance, and scheduling rules"
-            )
-        }
-
+        // Tap-to-expand Faculty Identity card
         item(key = "faculty_card") {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shape = MaterialTheme.shapes.large
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .clickable(role = Role.Button) { showIdentityDetails = !showIdentityDetails },
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Text(
-                            text = faculty.fullName
-                                .split(" ")
-                                .takeLast(2)
-                                .joinToString("") { it.take(1) },
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .background(BentoLime),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = faculty.fullName,
+                                text = faculty.fullName
+                                    .split(" ")
+                                    .takeLast(2)
+                                    .joinToString("") { it.take(1) },
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Icon(
-                                imageVector = Icons.Filled.VerifiedUser,
-                                contentDescription = "SSO Verified",
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(16.dp)
+                                color = BentoLimeInk,
+                                fontWeight = FontWeight.ExtraBold
                             )
                         }
-                        Text(
-                            text = "${faculty.academicTitle} · ${faculty.department}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = MaterialTheme.shapes.extraSmall
-                        ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = faculty.fullName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Icon(
+                                    imageVector = Icons.Filled.VerifiedUser,
+                                    contentDescription = "SSO Verified",
+                                    tint = BentoLime,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                             Text(
-                                text = "SSO ID: ${faculty.ssoId} · ${faculty.email}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                text = faculty.department,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                        }
+                        Icon(
+                            imageVector = if (showIdentityDetails) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = if (showIdentityDetails) "Hide details" else "Show details",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = showIdentityDetails,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "${faculty.academicTitle} · ${faculty.ssoId}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = faculty.email,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (uiState.savedCredential != null) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = BentoPink
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.DataObject,
+                                            contentDescription = null,
+                                            tint = BentoPinkInk,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = "JSON credentials saved",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = BentoPinkInk
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Light & Dark Mode Appearance Card
+        // Appearance pill row — inline switch, tap to expand Light/Dark/System chips
         item(key = "appearance_card") {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shape = MaterialTheme.shapes.large
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable(role = Role.Button) { showThemeModes = !showThemeModes },
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -186,19 +250,32 @@ fun ProfileScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(
-                                imageVector = if (isDarkMode) Icons.Filled.DarkMode else Icons.Filled.LightMode,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(BentoLavender),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isDarkMode) Icons.Filled.DarkMode else Icons.Filled.LightMode,
+                                    contentDescription = null,
+                                    tint = BentoLavenderInk,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                             Column {
-                                Text("Dark Mode", style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = if (isDarkMode) "Dark Slate theme active" else "Ivory Academic light theme active",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = "Appearance",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = uiState.themeMode.label,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -210,213 +287,227 @@ fun ProfileScreen(
                         )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    AnimatedVisibility(
+                        visible = showThemeModes,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
                     ) {
-                        ThemeMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = uiState.themeMode == mode,
-                                onClick = { onSelectThemeMode(mode) },
-                                modifier = Modifier.weight(1f),
-                                label = { Text(mode.label) }
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ThemeMode.entries.forEach { mode ->
+                                FilterChip(
+                                    selected = uiState.themeMode == mode,
+                                    onClick = { onSelectThemeMode(mode) },
+                                    modifier = Modifier.weight(1f),
+                                    label = { Text(mode.label) }
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        if (uiState.savedCredential != null) {
-            item(key = "json_cred_status") {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.DataObject,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "JSON Credential Saver Active",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                            Text(
-                                text = "Credentials cached locally in sso_credentials.json for ${uiState.savedCredential.email}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
+        // Scheduling Rules pill row — collapsed by default, tap to reveal sliders & toggles
         item(key = "constraints_card") {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shape = MaterialTheme.shapes.large
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable(role = Role.Button) { showRules = !showRules }
+                    .testTag("toggle_rules_row"),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "Scheduling Constraints & Experience Rules",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Weekly Teaching Target", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "${maxHours.roundToInt()} hours",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Slider(
-                            value = maxHours,
-                            onValueChange = { maxHours = it },
-                            valueRange = 8f..20f,
-                            steps = 11
-                        )
-                    }
-
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Earliest Preferred Start", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                TimetableFormatters.formatHourShort(startHour.roundToInt()),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Slider(
-                            value = startHour,
-                            onValueChange = { startHour = it },
-                            valueRange = 7f..12f,
-                            steps = 4
-                        )
-                    }
-
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Latest Preferred Finish", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                TimetableFormatters.formatHourShort(endHour.roundToInt()),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Slider(
-                            value = endHour,
-                            onValueChange = { endHour = it },
-                            valueRange = 15f..20f,
-                            steps = 4
-                        )
-                    }
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Avoid Cross-Building Rush", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "Flag back-to-back sessions under 15m across distant buildings",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(BentoPink),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Tune,
+                                    contentDescription = null,
+                                    tint = BentoPinkInk,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Scheduling Rules",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${maxHours.roundToInt()}h max · ${TimetableFormatters.formatHourShort(startHour.roundToInt())}–${TimetableFormatters.formatHourShort(endHour.roundToInt())}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                        Switch(
-                            checked = avoidBuildings,
-                            onCheckedChange = { avoidBuildings = it }
+                        Icon(
+                            imageVector = if (showRules) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = if (showRules) "Hide rules" else "Edit rules",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    AnimatedVisibility(
+                        visible = showRules,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Prioritize Morning Lectures", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "Favor 08:30–11:30 slots during auto-preparation",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = preferMorning,
-                            onCheckedChange = { preferMorning = it }
-                        )
-                    }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Weekly Target", style = MaterialTheme.typography.labelLarge)
+                                    Text(
+                                        "${maxHours.roundToInt()}h",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Slider(
+                                    value = maxHours,
+                                    onValueChange = { maxHours = it },
+                                    valueRange = 8f..20f,
+                                    steps = 11
+                                )
+                            }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                onSavePreferences(
-                                    maxHours.roundToInt(),
-                                    startHour.roundToInt(),
-                                    endHour.roundToInt(),
-                                    avoidBuildings,
-                                    preferMorning
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Earliest Start", style = MaterialTheme.typography.labelLarge)
+                                    Text(
+                                        TimetableFormatters.formatHourShort(startHour.roundToInt()),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Slider(
+                                    value = startHour,
+                                    onValueChange = { startHour = it },
+                                    valueRange = 7f..12f,
+                                    steps = 4
                                 )
-                            },
-                            modifier = Modifier
-                                .weight(0.9f)
-                                .testTag("save_preferences_button")
-                        ) {
-                            Text("Save Rules")
-                        }
-                        Button(
-                            onClick = {
-                                onSaveAndReoptimize(
-                                    maxHours.roundToInt(),
-                                    startHour.roundToInt(),
-                                    endHour.roundToInt(),
-                                    avoidBuildings,
-                                    preferMorning
+                            }
+
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("Latest Finish", style = MaterialTheme.typography.labelLarge)
+                                    Text(
+                                        TimetableFormatters.formatHourShort(endHour.roundToInt()),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Slider(
+                                    value = endHour,
+                                    onValueChange = { endHour = it },
+                                    valueRange = 15f..20f,
+                                    steps = 4
                                 )
-                            },
-                            modifier = Modifier
-                                .weight(1.3f)
-                                .testTag("save_reoptimize_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.AutoFixHigh,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Save & Auto-Update")
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Avoid Building Rush", style = MaterialTheme.typography.bodyMedium)
+                                Switch(checked = avoidBuildings, onCheckedChange = { avoidBuildings = it })
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Morning Lectures", style = MaterialTheme.typography.bodyMedium)
+                                Switch(checked = preferMorning, onCheckedChange = { preferMorning = it })
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onSavePreferences(
+                                            maxHours.roundToInt(),
+                                            startHour.roundToInt(),
+                                            endHour.roundToInt(),
+                                            avoidBuildings,
+                                            preferMorning
+                                        )
+                                        showRules = false
+                                    },
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .weight(0.9f)
+                                        .testTag("save_preferences_button")
+                                ) {
+                                    Text("Save")
+                                }
+                                Button(
+                                    onClick = {
+                                        onSaveAndReoptimize(
+                                            maxHours.roundToInt(),
+                                            startHour.roundToInt(),
+                                            endHour.roundToInt(),
+                                            avoidBuildings,
+                                            preferMorning
+                                        )
+                                        showRules = false
+                                    },
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = BentoLime,
+                                        contentColor = BentoLimeInk
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1.2f)
+                                        .testTag("save_reoptimize_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoFixHigh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Apply", fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
@@ -425,11 +516,14 @@ fun ProfileScreen(
 
         item(key = "sign_out_actions") {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
                     onClick = { onSignOut(false) },
+                    shape = CircleShape,
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -438,23 +532,24 @@ fun ProfileScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Logout,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Sign Out")
                 }
                 OutlinedButton(
                     onClick = { onSignOut(true) },
+                    shape = CircleShape,
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
                         .testTag("sso_clear_json_sign_out_button")
                 ) {
-                    Text("Clear JSON & Exit")
+                    Text("Clear & Exit")
                 }
             }
         }
 
-        item(key = "profile_bottom_spacer") { Spacer(modifier = Modifier.height(92.dp)) }
+        item(key = "profile_bottom_spacer") { Spacer(modifier = Modifier.height(104.dp)) }
     }
 }

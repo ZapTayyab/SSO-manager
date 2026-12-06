@@ -136,6 +136,8 @@ import com.example.domain.SemesterStatus
 import com.example.domain.SessionType
 import com.example.domain.TimetableFormatters
 import com.example.domain.conflict.TimetableConflictChecker
+import com.example.ui.theme.BentoLime
+import com.example.ui.theme.BentoLimeInk
 import com.example.ui.theme.BrandLogoGold
 import com.example.ui.theme.BrandLogoNavy
 import com.example.ui.theme.BrandLogoNavyLight
@@ -302,96 +304,50 @@ fun EnterpriseCleanHeader(
     modifier: Modifier = Modifier,
     applyStatusBarPadding: Boolean = false
 ) {
-    val breathTransition = rememberInfiniteTransition(label = "blue_header_breath")
-    val auroraDrift by breathTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 8200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "blue_header_drift"
-    )
-    val dotPulse by breathTransition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "blue_header_dot_pulse"
-    )
-
-    val baseBlueGradient = Brush.linearGradient(
-        colors = listOf(
-            BrandLogoNavy,
-            OxfordNavy,
-            BrandLogoNavyLight
-        )
-    )
     val bottomShape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
-    val bottomShimmerLine = Brush.horizontalGradient(
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val titleColor = MaterialTheme.colorScheme.onSurface
+    val subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val statusDotColor = if (conflictCount > 0) MaterialTheme.colorScheme.error else BentoLime
+    val bottomLine = Brush.horizontalGradient(
         colors = listOf(
             Color.Transparent,
-            Color.White.copy(alpha = 0.16f),
-            BrandLogoGold.copy(alpha = 0.42f),
-            Color.White.copy(alpha = 0.16f),
+            MaterialTheme.colorScheme.outlineVariant,
+            BentoLime.copy(alpha = if (isDarkMode) 0.55f else 0.70f),
+            MaterialTheme.colorScheme.outlineVariant,
             Color.Transparent
         )
     )
-    val statusDotColor = if (conflictCount > 0) DarkCrimson else DarkTeal
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = bottomShape,
-        shadowElevation = 6.dp,
-        color = BrandLogoNavy
+        shadowElevation = if (isDarkMode) 0.dp else 3.dp,
+        color = surfaceColor
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(baseBlueGradient)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            BentoLime.copy(alpha = if (isDarkMode) 0.09f else 0.14f),
+                            Color.Transparent
+                        ),
+                        center = Offset(120f, 40f),
+                        radius = 520f
+                    )
+                )
                 .testTag("enterprise_clean_header")
         ) {
-            // Calm, non-chaotic breathing blue atmospheric sheen across the header canvas
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val w = size.width
-                val h = size.height
-                val primaryGlowCenter = Offset(
-                    x = w * (0.22f + 0.56f * auroraDrift),
-                    y = h * 0.28f
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            DarkPrimaryBlue.copy(alpha = 0.22f),
-                            OxfordNavyLight.copy(alpha = 0.10f),
-                            Color.Transparent
-                        ),
-                        center = primaryGlowCenter,
-                        radius = w * 0.52f
-                    ),
-                    radius = w * 0.52f,
-                    center = primaryGlowCenter
-                )
-
-                val warmAccentCenter = Offset(
-                    x = w * (0.82f - 0.35f * auroraDrift),
-                    y = h * 0.85f
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            BrandLogoGold.copy(alpha = 0.08f),
-                            Color.Transparent
-                        ),
-                        center = warmAccentCenter,
-                        radius = w * 0.34f
-                    ),
-                    radius = w * 0.34f,
-                    center = warmAccentCenter
-                )
-            }
+            // Static topographic contour lines matching the AI Buddy template
+            TopographicContourOverlay(
+                lineColor = titleColor,
+                ringCount = 6,
+                modifier = Modifier
+                    .matchParentSize()
+                    .alpha(if (isDarkMode) 0.18f else 0.12f)
+            )
 
             Column(
                 modifier = Modifier
@@ -404,84 +360,57 @@ fun EnterpriseCleanHeader(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Box(
-                                modifier = Modifier
-                                    .size(50.dp)
-                                    .background(
-                                        brush = Brush.radialGradient(
-                                            colors = listOf(
-                                                Color.White.copy(alpha = 0.16f * dotPulse),
-                                                Color.Transparent
-                                            )
-                                        ),
-                                        shape = CircleShape
-                                    )
-                            )
-                            EnterpriseBrandMark(sizeDp = 42)
-                        }
+                        EnterpriseBrandMark(sizeDp = 38)
 
-                        AnimatedContent(
-                            targetState = eyebrow to title,
-                            transitionSpec = {
-                                (fadeIn(tween(240)) + slideInVertically(tween(240)) { it / 5 })
-                                    .togetherWith(
-                                        fadeOut(tween(160)) + slideOutVertically(tween(160)) { -it / 5 }
-                                    )
-                            },
-                            label = "blue_header_title_transition"
-                        ) { (animatedEyebrow, animatedTitle) ->
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .alpha(dotPulse)
-                                            .clip(CircleShape)
-                                            .background(statusDotColor)
-                                    )
-                                    Text(
-                                        text = animatedEyebrow.uppercase(),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 10.sp,
-                                            letterSpacing = 1.15.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                        color = Color.White.copy(alpha = 0.84f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Text(
-                                    text = animatedTitle,
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        letterSpacing = (-0.3).sp
-                                    ),
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(statusDotColor)
                                 )
                                 Text(
-                                    text = subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.74f),
+                                    text = eyebrow.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        letterSpacing = 1.1.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = subtitleColor,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    letterSpacing = (-0.3).sp
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = titleColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = subtitleColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
 
@@ -489,29 +418,29 @@ fun EnterpriseCleanHeader(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (showExportPdf) {
                             Surface(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .size(40.dp)
+                                    .clip(CircleShape)
                                     .clickable(
                                         role = Role.Button,
                                         onClick = onExportPdfClick
                                     )
                                     .testTag("export_pdf_button"),
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color.White.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.26f))
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Filled.PictureAsPdf,
                                         contentDescription = "Export weekly timetable to PDF",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
+                                        tint = titleColor,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
@@ -519,7 +448,7 @@ fun EnterpriseCleanHeader(
                         ThemeTogglePillSwitch(
                             isDarkMode = isDarkMode,
                             onToggle = onToggleTheme,
-                            onBlueHeader = true
+                            onBlueHeader = false
                         )
                     }
                 }
@@ -528,7 +457,7 @@ fun EnterpriseCleanHeader(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(1.dp)
-                        .background(bottomShimmerLine)
+                        .background(bottomLine)
                 )
             }
         }
@@ -964,7 +893,7 @@ fun ModernAnimatedNavBar(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -978,22 +907,21 @@ fun ModernAnimatedNavBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 6.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 items.forEach { item ->
                     val selected = currentRoute == item.route
                     val pillColor by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.primary
-                        else Color.Transparent,
-                        animationSpec = tween(durationMillis = 220),
+                        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        animationSpec = tween(durationMillis = 200),
                         label = "nav_pill_color"
                     )
                     val contentColor by animateColorAsState(
                         targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = tween(durationMillis = 220),
+                        animationSpec = tween(durationMillis = 200),
                         label = "nav_content_color"
                     )
                     val iconScale by animateFloatAsState(

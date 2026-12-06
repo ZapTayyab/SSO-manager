@@ -214,6 +214,33 @@ class JsonTimetableRepository(
         }
     }
 
+    override suspend fun replaceFacultySemesterSessions(
+        facultyId: String,
+        semesterId: String,
+        newSessions: List<CourseSession>,
+        actionTitle: String,
+        summary: String
+    ) {
+        val now = System.currentTimeMillis()
+        val stamped = newSessions.map { it.copy(facultyId = facultyId, semesterId = semesterId, updatedAtMillis = now) }
+        store.mutateWorkspace { snap ->
+            val others = snap.sessions.filterNot { it.facultyId == facultyId && it.semesterId == semesterId }
+            val log = AutoUpdateLog(
+                id = "log_${UUID.randomUUID().toString().take(8)}",
+                facultyId = facultyId,
+                semesterId = semesterId,
+                actionTitle = actionTitle,
+                summary = summary,
+                affectedCount = stamped.size,
+                timestampMillis = now
+            )
+            snap.copy(
+                sessions = others + stamped,
+                autoUpdateLogs = snap.autoUpdateLogs + log
+            )
+        }
+    }
+
     override suspend fun autoResolveSemesterConflicts(
         faculty: FacultyMember,
         semesterId: String,

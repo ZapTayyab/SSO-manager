@@ -2,6 +2,8 @@ package com.example.domain.repository
 
 import com.example.domain.AiRecommendationResult
 import com.example.domain.AutoUpdateLog
+import com.example.domain.ChatMessage
+import com.example.domain.ChatbotResult
 import com.example.domain.CourseSession
 import com.example.domain.FacultyMember
 import com.example.domain.HistoricalExperience
@@ -54,6 +56,13 @@ interface TimetableRepository {
     suspend fun toggleLock(session: CourseSession)
     suspend fun updateFacultyPreferences(updated: FacultyMember)
     suspend fun restoreSnapshot(facultyId: String, semesterId: String, previousSessions: List<CourseSession>)
+    suspend fun replaceFacultySemesterSessions(
+        facultyId: String,
+        semesterId: String,
+        newSessions: List<CourseSession>,
+        actionTitle: String,
+        summary: String
+    )
     suspend fun autoResolveSemesterConflicts(
         faculty: FacultyMember,
         semesterId: String,
@@ -81,4 +90,18 @@ interface RecommendationAiRepository {
         workload: WorkloadSummary,
         historicalExperiences: List<HistoricalExperience>
     ): AiRecommendationResult
+}
+
+interface TimetableChatbotRepository {
+    fun isConfigured(): Boolean
+
+    suspend fun sendInstruction(
+        userInstruction: String,
+        conversationHistory: List<ChatMessage>,
+        faculty: FacultyMember,
+        semester: Semester,
+        facultySessions: List<CourseSession>,
+        allSemesterSessions: List<CourseSession>,
+        conflicts: List<ScheduleConflict>
+    ): ChatbotResult
 }

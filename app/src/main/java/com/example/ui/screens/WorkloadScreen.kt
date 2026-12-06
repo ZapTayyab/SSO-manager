@@ -38,10 +38,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.HistoryEdu
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -54,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +76,12 @@ import androidx.compose.ui.unit.dp
 import com.example.domain.DailyWorkloadStat
 import com.example.domain.FacultyWeeklyBreakdown
 import com.example.domain.WorkloadLoadStatus
+import com.example.ui.theme.BentoLavender
+import com.example.ui.theme.BentoLavenderInk
+import com.example.ui.theme.BentoLime
+import com.example.ui.theme.BentoLimeInk
+import com.example.ui.theme.BentoPink
+import com.example.ui.theme.BentoPinkInk
 import com.example.ui.theme.LabAccent
 import com.example.ui.theme.LectureAccent
 import com.example.ui.theme.OfficeHoursAccent
@@ -95,21 +105,15 @@ fun WorkloadScreen(
 ) {
     val workload = uiState.workloadSummary
     val semesterName = uiState.selectedSemester?.name ?: "Current Term"
-    val dateFormatter = remember { SimpleDateFormat("MMM d, h:mm a", Locale.US) }
+    val dateFormatter = remember { SimpleDateFormat("MMM d", Locale.US) }
+    var showAuditLog by rememberSaveable { mutableStateOf(false) }
+    var expandedLogId by rememberSaveable { mutableStateOf<String?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item(key = "workload_header") {
-            SectionEditorialHeader(
-                eyebrow = "$semesterName · Capacity & Equity",
-                title = "Workload Distribution",
-                subtitle = "Faculty weekly teaching hours breakdown & capacity balance"
-            )
-        }
-
         if (workload != null) {
             item(key = "workload_kpis") {
                 Row(
@@ -117,24 +121,27 @@ fun WorkloadScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     WorkloadKpiCard(
-                        title = "Weekly Hours",
+                        title = "Hours",
                         value = "${String.format(Locale.US, "%.1f", workload.totalWeeklyHours)}h",
-                        subtitle = "Target ${workload.targetMaxHours}h max",
                         icon = Icons.Filled.Schedule,
+                        badgeContainerColor = BentoLime,
+                        badgeContentColor = BentoLimeInk,
                         modifier = Modifier.weight(1f)
                     )
                     WorkloadKpiCard(
-                        title = "Balance Score",
-                        value = "${workload.balanceScore}/100",
-                        subtitle = if (workload.balanceScore >= 85) "Well distributed" else "Needs smoothing",
+                        title = "Balance",
+                        value = "${workload.balanceScore}%",
                         icon = Icons.Filled.Balance,
+                        badgeContainerColor = BentoLavender,
+                        badgeContentColor = BentoLavenderInk,
                         modifier = Modifier.weight(1f)
                     )
                     WorkloadKpiCard(
                         title = "Students",
                         value = "${workload.totalStudents}",
-                        subtitle = "${workload.courseCount} courses",
                         icon = Icons.Filled.People,
+                        badgeContainerColor = BentoPink,
+                        badgeContentColor = BentoPinkInk,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -154,20 +161,25 @@ fun WorkloadScreen(
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    shape = MaterialTheme.shapes.large
+                    shape = RoundedCornerShape(24.dp)
                 ) {
                     Column(
-                        modifier = Modifier.padding(18.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = "Your Daily Teaching Hours (Mon–Fri)",
-                                style = MaterialTheme.typography.titleMedium
+                                text = "Daily Hours",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Peak: ${workload.peakDayLabel} (${String.format(Locale.US, "%.1f", workload.peakDayHours)}h)",
-                                style = MaterialTheme.typography.bodySmall,
+                                text = "Peak ${workload.peakDayLabel}",
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -176,7 +188,7 @@ fun WorkloadScreen(
                             dailyStats = workload.dailyStats,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(165.dp)
+                                .height(150.dp)
                         )
 
                         Row(
@@ -190,11 +202,11 @@ fun WorkloadScreen(
                                 ) {
                                     Text(
                                         text = stat.shortName,
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "${String.format(Locale.US, "%.1f", stat.totalHours)}h",
+                                        text = "${String.format(Locale.US, "%.0f", stat.totalHours)}h",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -205,8 +217,14 @@ fun WorkloadScreen(
                         Button(
                             onClick = onRebalanceClick,
                             enabled = uiState.sessions.isNotEmpty(),
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = BentoLime,
+                                contentColor = BentoLimeInk
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(48.dp)
                                 .testTag("rebalance_workload_button")
                         ) {
                             Icon(
@@ -215,74 +233,108 @@ fun WorkloadScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Auto-Balance Weekly Workload")
+                            Text("Auto-Balance", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
         }
 
-        item(key = "audit_header") {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.HistoryEdu,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "Automated Update Audit Log",
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-        }
-
-        if (uiState.autoUpdateLogs.isEmpty()) {
-            item(key = "audit_empty") {
-                Text(
-                    text = "Automatic timetable adjustments and semester rollovers will appear here.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        } else {
-            items(uiState.autoUpdateLogs, key = { it.id }) { log ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        if (uiState.autoUpdateLogs.isNotEmpty()) {
+            item(key = "audit_header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showAuditLog = !showAuditLog }
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = log.actionTitle,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = dateFormatter.format(Date(log.timestampMillis)),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Filled.HistoryEdu,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Text(
-                            text = log.summary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "History (${uiState.autoUpdateLogs.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
                         )
                     }
+                    Text(
+                        text = if (showAuditLog) "Hide" else "See all",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (showAuditLog) {
+                items(uiState.autoUpdateLogs, key = { it.id }) { log ->
+                    val isOpen = expandedLogId == log.id
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { expandedLogId = if (isOpen) null else log.id }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = log.actionTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = dateFormatter.format(Date(log.timestampMillis)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Icon(
+                                        imageVector = if (isOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            AnimatedVisibility(visible = isOpen) {
+                                Text(
+                                    text = log.summary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        item(key = "workload_bottom_spacer") { Spacer(modifier = Modifier.height(92.dp)) }
+        item(key = "workload_bottom_spacer") { Spacer(modifier = Modifier.height(104.dp)) }
     }
 }
 
@@ -294,15 +346,12 @@ private fun FacultyWeeklyWorkloadDashboardCard(
     semesterName: String
 ) {
     var chartMode by remember { mutableStateOf(FacultyChartMode.STACKED_TYPES) }
-    var selectedFacultyId by remember(breakdowns) {
-        mutableStateOf(
-            breakdowns.firstOrNull { it.isCurrentUser }?.facultyId
-                ?: breakdowns.firstOrNull()?.facultyId
-        )
-    }
+    // Keep detailed faculty tooltip & utilization bars hidden until user taps
+    var selectedFacultyId by remember(breakdowns) { mutableStateOf<String?>(null) }
+    var showUtilizationList by rememberSaveable { mutableStateOf(false) }
 
     val selectedFaculty = remember(breakdowns, selectedFacultyId) {
-        breakdowns.firstOrNull { it.facultyId == selectedFacultyId } ?: breakdowns.firstOrNull()
+        selectedFacultyId?.let { id -> breakdowns.firstOrNull { it.facultyId == id } }
     }
 
     val maxChartHours = remember(breakdowns, departmentAverageHours, chartMode) {
@@ -320,12 +369,12 @@ private fun FacultyWeeklyWorkloadDashboardCard(
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.testTag("faculty_workload_dashboard_card")
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -342,19 +391,21 @@ private fun FacultyWeeklyWorkloadDashboardCard(
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
-                    Column {
-                        Text(
-                            text = "Weekly Hours by Faculty Member",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "$semesterName · Tap a bar to inspect & balance load",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "Faculty Hours",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
+                Text(
+                    text = if (showUtilizationList) "Hide list" else "Details",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { showUtilizationList = !showUtilizationList }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
             }
 
             // Chart series mode selector (Stacked breakdown vs Grouped capacity comparison)
@@ -406,7 +457,9 @@ private fun FacultyWeeklyWorkloadDashboardCard(
                     maxChartHours = maxChartHours,
                     departmentAverageHours = departmentAverageHours,
                     chartMode = chartMode,
-                    onSelectFaculty = { selectedFacultyId = it },
+                    onSelectFaculty = { tapped ->
+                        selectedFacultyId = if (selectedFacultyId == tapped) null else tapped
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -426,7 +479,9 @@ private fun FacultyWeeklyWorkloadDashboardCard(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable { selectedFacultyId = member.facultyId }
+                            .clickable {
+                                selectedFacultyId = if (selectedFacultyId == member.facultyId) null else member.facultyId
+                            }
                             .padding(vertical = 6.dp, horizontal = 2.dp)
                             .testTag("faculty_chart_axis_${member.facultyId}"),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -557,51 +612,59 @@ private fun FacultyWeeklyWorkloadDashboardCard(
                 }
             }
 
-            // Quick Faculty Utilization Comparison List
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                breakdowns.forEach { member ->
-                    val ratio = if (member.targetMaxHours > 0) {
-                        (member.totalWeeklyHours / member.targetMaxHours.toDouble()).toFloat().coerceIn(0f, 1f)
-                    } else 0f
-                    val barTint = when (member.loadStatus) {
-                        WorkloadLoadStatus.OVERLOADED -> MaterialTheme.colorScheme.error
-                        WorkloadLoadStatus.UNDERLOADED -> MaterialTheme.colorScheme.tertiary
-                        WorkloadLoadStatus.BALANCED -> MaterialTheme.colorScheme.secondary
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { selectedFacultyId = member.facultyId }
-                            .padding(vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = if (member.isCurrentUser) "${member.fullName} (You)" else member.fullName,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = if (member.isCurrentUser) FontWeight.Bold else FontWeight.Medium
-                            )
-                            Text(
-                                text = "${String.format(Locale.US, "%.1f", member.totalWeeklyHours)}h / ${member.targetMaxHours}h",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.Bold
-                            )
+            // Quick Faculty Utilization Comparison List — hidden until user taps Details
+            AnimatedVisibility(
+                visible = showUtilizationList,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    breakdowns.forEach { member ->
+                        val ratio = if (member.targetMaxHours > 0) {
+                            (member.totalWeeklyHours / member.targetMaxHours.toDouble()).toFloat().coerceIn(0f, 1f)
+                        } else 0f
+                        val barTint = when (member.loadStatus) {
+                            WorkloadLoadStatus.OVERLOADED -> MaterialTheme.colorScheme.error
+                            WorkloadLoadStatus.UNDERLOADED -> MaterialTheme.colorScheme.tertiary
+                            WorkloadLoadStatus.BALANCED -> MaterialTheme.colorScheme.secondary
                         }
-                        LinearProgressIndicator(
-                            progress = { ratio },
+
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(7.dp)
-                                .clip(CircleShape),
-                            color = barTint,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    selectedFacultyId = if (selectedFacultyId == member.facultyId) null else member.facultyId
+                                }
+                                .padding(vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (member.isCurrentUser) "${member.fullName} (You)" else member.fullName,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = if (member.isCurrentUser) FontWeight.Bold else FontWeight.Medium
+                                )
+                                Text(
+                                    text = "${String.format(Locale.US, "%.1f", member.totalWeeklyHours)}h / ${member.targetMaxHours}h",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { ratio },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(CircleShape),
+                                color = barTint,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -804,40 +867,50 @@ private fun BreakdownPill(
 private fun WorkloadKpiCard(
     title: String,
     value: String,
-    subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    badgeContainerColor: Color,
+    badgeContentColor: Color,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    Surface(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = RoundedCornerShape(22.dp),
+        color = badgeContainerColor
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(badgeContentColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = badgeContentColor,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = badgeContentColor,
+                    maxLines = 1
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = badgeContentColor.copy(alpha = 0.78f),
+                    maxLines = 1
+                )
+            }
         }
     }
 }

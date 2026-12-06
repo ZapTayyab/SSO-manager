@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,44 +27,73 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Balance
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CalendarViewWeek
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.domain.CourseSession
 import com.example.domain.ScheduleConflict
 import com.example.domain.SessionType
 import com.example.domain.TimetableFormatters
+import com.example.ui.theme.BentoLavender
+import com.example.ui.theme.BentoLavenderInk
+import com.example.ui.theme.BentoLime
+import com.example.ui.theme.BentoLimeInk
+import com.example.ui.theme.BentoPink
+import com.example.ui.theme.BentoPinkInk
 import com.example.ui.viewmodel.MainUiState
 import com.example.ui.viewmodel.TimetableViewMode
+import java.util.Locale
 
 @Composable
 fun TimetableScreen(
@@ -74,8 +108,13 @@ fun TimetableScreen(
     onNavigateToAdvisor: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val faculty = uiState.activeFaculty ?: return
+    if (uiState.activeFaculty == null) return
     val workload = uiState.workloadSummary
+
+    var showSemesterPicker by rememberSaveable { mutableStateOf(false) }
+    var showSearchBar by rememberSaveable { mutableStateOf(uiState.searchQuery.isNotBlank()) }
+    var showConflictsDrawer by rememberSaveable { mutableStateOf(false) }
+    var expandedSessionId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val filteredSessions by remember(uiState.sessions, uiState.searchQuery) {
         derivedStateOf {
@@ -96,93 +135,230 @@ fun TimetableScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item(key = "semester_strip") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SectionEditorialHeader(
-                    eyebrow = "Academic Term · ${faculty.ssoId}",
-                    title = uiState.selectedSemester?.name ?: "Teaching Schedule",
-                    trailingContent = {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-                            )
+        // Minimal control bar: Term pill (tap to expand picker) + Search icon + View toggle
+        item(key = "compact_toolbar") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button) { showSemesterPicker = !showSemesterPicker }
+                            .testTag("semester_picker_toggle"),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Icon(
+                                imageVector = Icons.Filled.CalendarMonth,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
                             Text(
-                                text = "${uiState.sessions.size} classes",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
+                                text = uiState.selectedSemester?.name ?: "Term",
+                                style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = if (showSemesterPicker) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = "Switch semester",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
-                )
-                SemesterSelectorStrip(
-                    semesters = uiState.semesters,
-                    selectedSemesterId = uiState.selectedSemester?.id,
-                    onSelectSemester = onSelectSemester
-                )
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Collapsible Search trigger
+                        Surface(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button) {
+                                    if (showSearchBar && uiState.searchQuery.isNotEmpty()) {
+                                        onSearchQueryChange("")
+                                    }
+                                    showSearchBar = !showSearchBar
+                                }
+                                .testTag("toggle_search_button"),
+                            shape = CircleShape,
+                            color = if (showSearchBar || uiState.searchQuery.isNotBlank()) {
+                                BentoLime
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (showSearchBar || uiState.searchQuery.isNotBlank()) BentoLime
+                                else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (showSearchBar) Icons.Filled.Close else Icons.Filled.Search,
+                                    contentDescription = if (showSearchBar) "Close search" else "Search classes",
+                                    tint = if (showSearchBar || uiState.searchQuery.isNotBlank()) {
+                                        BentoLimeInk
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        // Compact Grid / Agenda segmented capsule
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                ViewModePillIcon(
+                                    selected = uiState.viewMode == TimetableViewMode.WEEK_GRID,
+                                    icon = Icons.Filled.CalendarViewWeek,
+                                    contentDescription = "Week Grid View",
+                                    onClick = { onViewModeChange(TimetableViewMode.WEEK_GRID) },
+                                    tag = "view_mode_grid"
+                                )
+                                ViewModePillIcon(
+                                    selected = uiState.viewMode == TimetableViewMode.AGENDA_LIST,
+                                    icon = Icons.Filled.ViewAgenda,
+                                    contentDescription = "Agenda List View",
+                                    onClick = { onViewModeChange(TimetableViewMode.AGENDA_LIST) },
+                                    tag = "view_mode_agenda"
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Hidden semester selector strip — revealed on tap
+                AnimatedVisibility(
+                    visible = showSemesterPicker,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    SemesterSelectorStrip(
+                        semesters = uiState.semesters,
+                        selectedSemesterId = uiState.selectedSemester?.id,
+                        onSelectSemester = { id ->
+                            onSelectSemester(id)
+                            showSemesterPicker = false
+                        }
+                    )
+                }
+
+                // Hidden search field — revealed on tap
+                AnimatedVisibility(
+                    visible = showSearchBar,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    OutlinedTextField(
+                        value = uiState.searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        placeholder = { Text("Course or room…") },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        singleLine = true,
+                        shape = CircleShape,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("timetable_search_input")
+                    )
+                }
             }
         }
 
+        // Neo-editorial Bento KPI strip (mirrors AI Buddy Lime / Lavender / Pink cards, zero clutter)
         if (uiState.sessions.isNotEmpty() && workload != null) {
-            item(key = "conflict_banner") {
-                ConflictStatusBanner(
-                    conflicts = uiState.conflicts,
-                    balanceScore = workload.balanceScore,
-                    weeklyHours = workload.totalWeeklyHours,
-                    targetHours = workload.targetMaxHours,
-                    onAutoResolveClick = onAutoResolveClick
-                )
+            item(key = "bento_kpi_strip") {
+                val hasConflicts = uiState.conflicts.isNotEmpty()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    BentoMiniMetricCard(
+                        value = if (hasConflicts) "${uiState.conflicts.size}" else "${String.format(Locale.US, "%.0f", workload.totalWeeklyHours)}h",
+                        label = if (hasConflicts) "Clashes" else "Weekly",
+                        icon = if (hasConflicts) Icons.Filled.Warning else Icons.Filled.Schedule,
+                        containerColor = if (hasConflicts) MaterialTheme.colorScheme.errorContainer else BentoLime,
+                        contentColor = if (hasConflicts) MaterialTheme.colorScheme.onErrorContainer else BentoLimeInk,
+                        showArrow = hasConflicts,
+                        onClick = if (hasConflicts) {
+                            { showConflictsDrawer = !showConflictsDrawer }
+                        } else null,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("kpi_primary_card")
+                    )
+                    BentoMiniMetricCard(
+                        value = "${uiState.sessions.size}",
+                        label = "Classes",
+                        icon = Icons.Filled.School,
+                        containerColor = BentoLavender,
+                        contentColor = BentoLavenderInk,
+                        modifier = Modifier.weight(1f)
+                    )
+                    BentoMiniMetricCard(
+                        value = "${workload.balanceScore}%",
+                        label = "Balance",
+                        icon = Icons.Filled.Balance,
+                        containerColor = BentoPink,
+                        contentColor = BentoPinkInk,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
-        }
 
-        item(key = "search_and_mode") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = uiState.searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    placeholder = { Text("Search course, room, building...") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("timetable_search_input")
-                )
-                FilterChip(
-                    selected = uiState.viewMode == TimetableViewMode.WEEK_GRID,
-                    onClick = { onViewModeChange(TimetableViewMode.WEEK_GRID) },
-                    modifier = Modifier.testTag("view_mode_grid"),
-                    label = {
-                        Icon(
-                            imageVector = Icons.Filled.CalendarViewWeek,
-                            contentDescription = "Week Grid View",
-                            modifier = Modifier.size(18.dp)
+            // Expandable Conflict Drawer — hidden until user taps Clashes card
+            if (uiState.conflicts.isNotEmpty()) {
+                item(key = "collapsible_conflicts") {
+                    AnimatedVisibility(
+                        visible = showConflictsDrawer,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        CollapsibleConflictDrawer(
+                            conflicts = uiState.conflicts,
+                            sessions = uiState.sessions,
+                            onAutoResolveClick = {
+                                onAutoResolveClick()
+                                showConflictsDrawer = false
+                            },
+                            onSessionClick = onSessionClick
                         )
                     }
-                )
-                FilterChip(
-                    selected = uiState.viewMode == TimetableViewMode.AGENDA_LIST,
-                    onClick = { onViewModeChange(TimetableViewMode.AGENDA_LIST) },
-                    modifier = Modifier.testTag("view_mode_agenda"),
-                    label = {
-                        Icon(
-                            imageVector = Icons.Filled.ViewAgenda,
-                            contentDescription = "Agenda List View",
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                )
+                }
             }
         }
 
@@ -201,38 +377,271 @@ fun TimetableScreen(
                     onSessionClick = onSessionClick
                 )
             }
-            if (uiState.conflicts.isNotEmpty()) {
-                item(key = "conflict_breakdown") {
-                    ConflictDetailsSection(
-                        conflicts = uiState.conflicts,
-                        sessions = uiState.sessions,
-                        onSessionClick = onSessionClick
-                    )
-                }
-            }
         } else {
             val grouped = filteredSessions.groupBy { it.dayOfWeek }.toSortedMap()
             grouped.forEach { (day, daySessions) ->
                 item(key = "header_$day") {
-                    Text(
-                        text = TimetableFormatters.dayFull(day),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = TimetableFormatters.dayFull(day),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "${daySessions.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 items(daySessions, key = { it.id }) { session ->
-                    AgendaSessionCard(
+                    val isExpanded = expandedSessionId == session.id
+                    ExpandableAgendaRow(
                         session = session,
                         hasConflict = session.id in conflictingSessionIds,
-                        onClick = { onSessionClick(session) },
+                        isExpanded = isExpanded,
+                        onToggleExpand = {
+                            expandedSessionId = if (isExpanded) null else session.id
+                        },
+                        onEditClick = { onSessionClick(session) },
                         onToggleLock = { onToggleLock(session) }
                     )
                 }
             }
         }
 
-        item(key = "bottom_spacer") { Spacer(modifier = Modifier.height(92.dp)) }
+        item(key = "bottom_spacer") { Spacer(modifier = Modifier.height(104.dp)) }
+    }
+}
+
+@Composable
+private fun ViewModePillIcon(
+    selected: Boolean,
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    tag: String
+) {
+    Surface(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .testTag(tag),
+        shape = CircleShape,
+        color = if (selected) BentoLime else Color.Transparent
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (selected) BentoLimeInk else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BentoMiniMetricCard(
+    value: String,
+    label: String,
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    showArrow: Boolean = false,
+    onClick: (() -> Unit)? = null
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .then(
+                if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick)
+                else Modifier
+            ),
+        shape = RoundedCornerShape(22.dp),
+        color = containerColor
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(contentColor.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = contentColor,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+                if (showArrow) {
+                    Icon(
+                        imageVector = Icons.Filled.NorthEast,
+                        contentDescription = "Inspect",
+                        tint = contentColor,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleLarge.copy(letterSpacing = (-0.5).sp),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = contentColor,
+                    maxLines = 1
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentColor.copy(alpha = 0.78f),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollapsibleConflictDrawer(
+    conflicts: List<ScheduleConflict>,
+    sessions: List<CourseSession>,
+    onAutoResolveClick: () -> Unit,
+    onSessionClick: (CourseSession) -> Unit
+) {
+    var expandedConflictIndex by remember { mutableStateOf<Int?>(null) }
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${conflicts.size} Active Clash${if (conflicts.size == 1) "" else "es"}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.error
+                )
+                Button(
+                    onClick = onAutoResolveClick,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BentoLime,
+                        contentColor = BentoLimeInk
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.testTag("auto_resolve_conflicts_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AutoFixHigh,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Auto-Fix",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            conflicts.forEachIndexed { idx, conflict ->
+                val isOpen = expandedConflictIndex == idx
+                val target = sessions.firstOrNull { it.id == conflict.primarySessionId }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { expandedConflictIndex = if (isOpen) null else idx }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = conflict.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = if (isOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        AnimatedVisibility(visible = isOpen) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = conflict.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (conflict.suggestedDayOfWeek != null && conflict.suggestedStartMinute != null) {
+                                    Text(
+                                        text = "Try ${TimetableFormatters.formatSlotLabel(conflict.suggestedDayOfWeek, conflict.suggestedStartMinute)} · ${conflict.suggestedRoomCode}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                if (target != null) {
+                                    OutlinedButton(
+                                        onClick = { onSessionClick(target) },
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                    ) {
+                                        Text("Edit ${target.courseCode}", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -244,13 +653,13 @@ private fun WeeklyTimetableGrid(
 ) {
     val startHour = 8
     val endHour = 18
-    val hourHeight = 64.dp
+    val hourHeight = 60.dp
     val totalHeight = hourHeight * (endHour - startHour)
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shape = MaterialTheme.shapes.large
+        shape = RoundedCornerShape(24.dp)
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -258,16 +667,14 @@ private fun WeeklyTimetableGrid(
                 .padding(12.dp)
         ) {
             val availableWidth = maxWidth
-            val timeColumnWidth = 48.dp
-            val dayColumnWidth: Dp = ((availableWidth - timeColumnWidth) / 5f).coerceAtLeast(104.dp)
+            val timeColumnWidth = 44.dp
+            val dayColumnWidth: Dp = ((availableWidth - timeColumnWidth) / 5f).coerceAtLeast(96.dp)
             val horizontalScroll = rememberScrollState()
 
             Column {
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Box(modifier = Modifier.width(timeColumnWidth))
-                    Row(
-                        modifier = Modifier.horizontalScroll(horizontalScroll)
-                    ) {
+                    Row(modifier = Modifier.horizontalScroll(horizontalScroll)) {
                         (1..5).forEach { day ->
                             val count = sessions.count { it.dayOfWeek == day }
                             Column(
@@ -278,14 +685,18 @@ private fun WeeklyTimetableGrid(
                             ) {
                                 Text(
                                     text = TimetableFormatters.dayShort(day),
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold
                                 )
-                                Text(
-                                    text = "$count ${if (count == 1) "class" else "classes"}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                if (count > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(top = 3.dp)
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(BentoLime)
+                                    )
+                                }
                             }
                         }
                     }
@@ -294,7 +705,7 @@ private fun WeeklyTimetableGrid(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(440.dp)
+                        .height(450.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
                     Column(modifier = Modifier.width(timeColumnWidth)) {
@@ -325,7 +736,7 @@ private fun WeeklyTimetableGrid(
                                 modifier = Modifier
                                     .width(dayColumnWidth)
                                     .height(totalHeight)
-                                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                             ) {
                                 Column {
                                     (startHour until endHour).forEach { _ ->
@@ -335,7 +746,7 @@ private fun WeeklyTimetableGrid(
                                                 .height(hourHeight)
                                                 .border(
                                                     width = 0.5.dp,
-                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                                                 )
                                         )
                                     }
@@ -347,13 +758,13 @@ private fun WeeklyTimetableGrid(
                                     val topOffset = hourHeight * offsetHours
                                     val blockHeight = (hourHeight * durationHours).coerceAtLeast(48.dp)
                                     val type = SessionType.fromString(session.sessionType)
-                                    val accent = sessionAccentColor(type)
+                                    val (bentoBg, bentoInk) = bentoColorsForType(type)
                                     val isConflict = session.id in conflictingIds
 
                                     Surface(
                                         modifier = Modifier
                                             .offset(y = topOffset)
-                                            .padding(horizontal = 3.dp, vertical = 1.dp)
+                                            .padding(horizontal = 3.dp, vertical = 1.5.dp)
                                             .fillMaxWidth()
                                             .height(blockHeight)
                                             .testTag("grid_session_${session.id}")
@@ -361,16 +772,16 @@ private fun WeeklyTimetableGrid(
                                         color = if (isConflict) {
                                             MaterialTheme.colorScheme.errorContainer
                                         } else {
-                                            accent.copy(alpha = 0.14f)
+                                            bentoBg
                                         },
-                                        shape = RoundedCornerShape(8.dp),
-                                        border = BorderStroke(
-                                            width = if (isConflict) 1.5.dp else 1.dp,
-                                            color = if (isConflict) MaterialTheme.colorScheme.error else accent.copy(alpha = 0.6f)
-                                        )
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = if (isConflict) {
+                                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.error)
+                                        } else null
                                     ) {
+                                        val ink = if (isConflict) MaterialTheme.colorScheme.onErrorContainer else bentoInk
                                         Column(
-                                            modifier = Modifier.padding(6.dp),
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp),
                                             verticalArrangement = Arrangement.SpaceBetween
                                         ) {
                                             Row(
@@ -380,9 +791,9 @@ private fun WeeklyTimetableGrid(
                                             ) {
                                                 Text(
                                                     text = session.courseCode,
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = if (isConflict) MaterialTheme.colorScheme.error else accent,
-                                                    fontWeight = FontWeight.Bold,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = ink,
+                                                    fontWeight = FontWeight.ExtraBold,
                                                     maxLines = 1
                                                 )
                                                 if (isConflict) {
@@ -396,23 +807,17 @@ private fun WeeklyTimetableGrid(
                                                     Icon(
                                                         imageVector = Icons.Filled.Lock,
                                                         contentDescription = "Locked",
-                                                        tint = accent,
-                                                        modifier = Modifier.size(12.dp)
+                                                        tint = ink.copy(alpha = 0.75f),
+                                                        modifier = Modifier.size(11.dp)
                                                     )
                                                 }
                                             }
                                             Text(
                                                 text = session.roomCode,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurface,
+                                                color = ink.copy(alpha = 0.82f),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = TimetableFormatters.formatMinuteOfDay(session.startMinuteOfDay),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1
                                             )
                                         }
                                     }
@@ -426,52 +831,223 @@ private fun WeeklyTimetableGrid(
     }
 }
 
+/**
+ * Compact AI Buddy history-style row: shows only icon badge, course code, and start time at rest.
+ * Tapping reveals full title, building, student count, lock toggle, and Edit button.
+ */
 @Composable
-private fun ConflictDetailsSection(
-    conflicts: List<ScheduleConflict>,
-    sessions: List<CourseSession>,
-    onSessionClick: (CourseSession) -> Unit
+private fun ExpandableAgendaRow(
+    session: CourseSession,
+    hasConflict: Boolean,
+    isExpanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onEditClick: () -> Unit,
+    onToggleLock: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = "Active Conflict Breakdown",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground
+    val type = SessionType.fromString(session.sessionType)
+    val (badgeBg, badgeInk) = if (hasConflict) {
+        MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        bentoColorsForType(type)
+    }
+    val typeIcon = when (type) {
+        SessionType.LECTURE -> Icons.Filled.School
+        SessionType.LAB -> Icons.Filled.Science
+        SessionType.SEMINAR -> Icons.Filled.Groups
+        SessionType.OFFICE_HOURS -> Icons.Filled.Schedule
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClick = onToggleExpand)
+            .testTag("agenda_session_${session.id}"),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = if (hasConflict) 1.5.dp else 1.dp,
+            color = if (hasConflict) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant
         )
-        conflicts.forEach { conflict ->
-            val target = sessions.firstOrNull { it.id == conflict.primarySessionId }
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = target != null) { target?.let(onSessionClick) },
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(
-                    1.dp,
-                    if (conflict.type.isSevere) MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
-                    else MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(badgeBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (hasConflict) Icons.Filled.Warning else typeIcon,
+                        contentDescription = type.label,
+                        tint = badgeInk,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = session.courseCode,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "${TimetableFormatters.formatMinuteOfDay(session.startMinuteOfDay)} · ${session.roomCode}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+
+                if (session.isLocked) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = "Locked",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+
+                Icon(
+                    imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (isExpanded) "Collapse details" else "Expand details",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
                 )
+            }
+
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 48.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = conflict.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (conflict.type.isSevere) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary
+                        text = "${session.courseTitle} (${session.section})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
                     )
-                    Text(
-                        text = conflict.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (conflict.suggestedDayOfWeek != null && conflict.suggestedStartMinute != null) {
-                        Text(
-                            text = "Suggested slot: ${TimetableFormatters.formatSlotLabel(conflict.suggestedDayOfWeek, conflict.suggestedStartMinute)} · ${conflict.suggestedRoomCode}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.secondary,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Schedule,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = TimetableFormatters.formatTimeRange(session.startMinuteOfDay, session.durationMinutes),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.LocationOn,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = session.building,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.People,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${session.enrolledStudents}/${session.capacity}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = onToggleLock,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .testTag("lock_toggle_${session.id}")
+                            ) {
+                                Icon(
+                                    imageVector = if (session.isLocked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                                    contentDescription = if (session.isLocked) "Unlock session" else "Lock session",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = BentoLime,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable(role = Role.Button, onClick = onEditClick)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Edit,
+                                        contentDescription = "Edit session",
+                                        tint = BentoLimeInk,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "Edit",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = BentoLimeInk
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -479,131 +1055,9 @@ private fun ConflictDetailsSection(
     }
 }
 
-@Composable
-private fun AgendaSessionCard(
-    session: CourseSession,
-    hasConflict: Boolean,
-    onClick: () -> Unit,
-    onToggleLock: () -> Unit
-) {
-    val type = SessionType.fromString(session.sessionType)
-    val accent = sessionAccentColor(type)
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("agenda_session_${session.id}")
-            .clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(
-            width = if (hasConflict) 1.5.dp else 1.dp,
-            color = if (hasConflict) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .height(60.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(if (hasConflict) MaterialTheme.colorScheme.error else accent)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "${session.courseCode} · ${session.section}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    SessionTypeBadge(session.sessionType)
-                    if (hasConflict) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = "Conflict",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = session.courseTitle,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = TimetableFormatters.formatTimeRange(session.startMinuteOfDay, session.durationMinutes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.LocationOn,
-                            contentDescription = null,
-                            modifier = Modifier.size(13.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "${session.roomCode} (${session.building})",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.People,
-                        contentDescription = null,
-                        modifier = Modifier.size(13.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "${session.enrolledStudents}/${session.capacity} students",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            IconButton(
-                onClick = onToggleLock,
-                modifier = Modifier.testTag("lock_toggle_${session.id}")
-            ) {
-                Icon(
-                    imageVector = if (session.isLocked) Icons.Filled.Lock else Icons.Filled.LockOpen,
-                    contentDescription = if (session.isLocked) "Unlock session" else "Lock session",
-                    tint = if (session.isLocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
+private fun bentoColorsForType(type: SessionType): Pair<Color, Color> = when (type) {
+    SessionType.LECTURE -> BentoLime to BentoLimeInk
+    SessionType.LAB -> BentoLavender to BentoLavenderInk
+    SessionType.SEMINAR -> BentoPink to BentoPinkInk
+    SessionType.OFFICE_HOURS -> Color(0xFFD7ECFF) to Color(0xFF0A1D33)
 }

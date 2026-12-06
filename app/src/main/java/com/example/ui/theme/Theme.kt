@@ -1,33 +1,29 @@
 package com.example.ui.theme
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.domain.ThemeMode
 
 private val LightColorScheme = lightColorScheme(
-    primary = OxfordNavy,
+    primary = Color(0xFF10151E),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCE6F5),
-    onPrimaryContainer = OxfordNavy,
-    secondary = AcademicTeal,
+    primaryContainer = Color(0xFFE7FF9E),
+    onPrimaryContainer = BentoLimeInk,
+    secondary = Color(0xFF6B4CE6),
     onSecondary = Color.White,
-    secondaryContainer = AcademicTealContainer,
-    onSecondaryContainer = AcademicTealOnContainer,
-    tertiary = WarmAmber,
+    secondaryContainer = Color(0xFFEAE0FF),
+    onSecondaryContainer = BentoLavenderInk,
+    tertiary = Color(0xFFB83B78),
     onTertiary = Color.White,
-    tertiaryContainer = WarmAmberContainer,
-    onTertiaryContainer = WarmAmberOnContainer,
+    tertiaryContainer = Color(0xFFFFE0EF),
+    onTertiaryContainer = BentoPinkInk,
     error = ConflictCrimson,
     onError = Color.White,
     errorContainer = ConflictCrimsonContainer,
@@ -39,22 +35,22 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = SoftAlabaster,
     onSurfaceVariant = SlateMuted,
     outline = SlateOutline,
-    outlineVariant = Color(0xFFE7E5E0)
+    outlineVariant = Color(0xFFE2E6EE)
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = DarkPrimaryBlue,
-    onPrimary = DarkObsidian,
-    primaryContainer = DarkPrimaryContainer,
-    onPrimaryContainer = DarkIvoryInk,
-    secondary = DarkTeal,
-    onSecondary = DarkObsidian,
-    secondaryContainer = DarkTealContainer,
-    onSecondaryContainer = Color(0xFFCCFBF1),
-    tertiary = DarkAmber,
-    onTertiary = DarkObsidian,
-    tertiaryContainer = DarkAmberContainer,
-    onTertiaryContainer = Color(0xFFFEF3C7),
+    primary = BentoLime,
+    onPrimary = BentoLimeInk,
+    primaryContainer = Color(0xFF26330A),
+    onPrimaryContainer = BentoLime,
+    secondary = BentoLavender,
+    onSecondary = BentoLavenderInk,
+    secondaryContainer = Color(0xFF292040),
+    onSecondaryContainer = BentoLavender,
+    tertiary = BentoPink,
+    onTertiary = BentoPinkInk,
+    tertiaryContainer = Color(0xFF3A1C2D),
+    onTertiaryContainer = BentoPink,
     error = DarkCrimson,
     onError = DarkObsidian,
     errorContainer = DarkCrimsonContainer,
@@ -65,50 +61,17 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = DarkIvoryInk,
     surfaceVariant = DarkSurfaceVariant,
     onSurfaceVariant = DarkSlateMuted,
-    outline = Color(0xFF334155),
-    outlineVariant = Color(0xFF1E293B)
+    outline = Color(0xFF2D3548),
+    outlineVariant = Color(0xFF1F2534)
 )
 
 val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
-
-@Composable
-private fun animatedColor(target: Color): Color {
-    val color by animateColorAsState(
-        targetValue = target,
-        animationSpec = tween(durationMillis = 280),
-        label = "theme_color_transition"
-    )
-    return color
-}
-
-@Composable
-private fun animatedColorScheme(target: ColorScheme): ColorScheme {
-    return target.copy(
-        primary = animatedColor(target.primary),
-        onPrimary = animatedColor(target.onPrimary),
-        primaryContainer = animatedColor(target.primaryContainer),
-        onPrimaryContainer = animatedColor(target.onPrimaryContainer),
-        secondary = animatedColor(target.secondary),
-        onSecondary = animatedColor(target.onSecondary),
-        secondaryContainer = animatedColor(target.secondaryContainer),
-        onSecondaryContainer = animatedColor(target.onSecondaryContainer),
-        tertiary = animatedColor(target.tertiary),
-        background = animatedColor(target.background),
-        onBackground = animatedColor(target.onBackground),
-        surface = animatedColor(target.surface),
-        onSurface = animatedColor(target.onSurface),
-        surfaceVariant = animatedColor(target.surfaceVariant),
-        onSurfaceVariant = animatedColor(target.onSurfaceVariant),
-        outline = animatedColor(target.outline),
-        outlineVariant = animatedColor(target.outlineVariant)
-    )
-}
 
 @Composable
 fun SsoTimetableTheme(
@@ -120,10 +83,11 @@ fun SsoTimetableTheme(
         ThemeMode.DARK -> true
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
-    val targetScheme = if (useDark) DarkColorScheme else LightColorScheme
+    // Pass static ColorScheme directly (avoids 17 root-level animateColorAsState passes for snappy frame times)
+    val colorScheme = if (useDark) DarkColorScheme else LightColorScheme
 
     MaterialTheme(
-        colorScheme = animatedColorScheme(targetScheme),
+        colorScheme = colorScheme,
         typography = AppTypography,
         shapes = AppShapes,
         content = content

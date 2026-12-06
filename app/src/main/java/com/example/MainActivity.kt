@@ -32,27 +32,31 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -89,6 +93,7 @@ import com.example.platform.ConflictAlertNotifier
 import com.example.platform.TimetablePdfExporter
 import com.example.ui.screens.AnimatedNavItem
 import com.example.ui.screens.EnterpriseCleanHeader
+import com.example.ui.screens.FloatingAiBotButton
 import com.example.ui.screens.InsightsScreen
 import com.example.ui.screens.LiquidLogoSignInOverlay
 import com.example.ui.screens.ModernAnimatedNavBar
@@ -96,6 +101,7 @@ import com.example.ui.screens.PdfExportBottomSheet
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SessionEditorBottomSheet
 import com.example.ui.screens.SsoLoginScreen
+import com.example.ui.screens.TimetableChatScreen
 import com.example.ui.screens.TimetableScreen
 import com.example.ui.screens.WorkloadScreen
 import com.example.ui.theme.SsoTimetableTheme
@@ -104,6 +110,7 @@ import com.example.ui.viewmodel.TimetableViewModel
 import kotlinx.coroutines.launch
 
 private const val ROUTE_TIMETABLE = "timetable"
+private const val ROUTE_CHAT = "chat"
 private const val ROUTE_INSIGHTS = "insights"
 private const val ROUTE_WORKLOAD = "workload"
 private const val ROUTE_PROFILE = "profile"
@@ -126,6 +133,16 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
                 ThemeMode.SYSTEM -> isSystemDark
+            }
+
+            LaunchedEffect(isDarkMode) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (isDarkMode) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    }
+                )
             }
 
             SsoTimetableTheme(themeMode = uiState.themeMode) {
@@ -273,7 +290,7 @@ private fun AuthenticatedTimetableShell(
         }
     }
 
-    val navItems = remember(uiState.conflicts.size) {
+    val railNavItems = remember(uiState.conflicts.size) {
         listOf(
             AnimatedNavItem(
                 route = ROUTE_TIMETABLE,
@@ -281,6 +298,12 @@ private fun AuthenticatedTimetableShell(
                 selectedIcon = Icons.Filled.CalendarMonth,
                 unselectedIcon = Icons.Outlined.CalendarMonth,
                 badgeCount = uiState.conflicts.size
+            ),
+            AnimatedNavItem(
+                route = ROUTE_CHAT,
+                label = "AI Chat",
+                selectedIcon = Icons.Filled.Forum,
+                unselectedIcon = Icons.Outlined.Forum
             ),
             AnimatedNavItem(
                 route = ROUTE_INSIGHTS,
@@ -301,6 +324,11 @@ private fun AuthenticatedTimetableShell(
                 unselectedIcon = Icons.Outlined.Person
             )
         )
+    }
+
+    // Keep the compact bottom bar spacious with 4 tabs while the blinking AI Bot FAB opens AI Chat
+    val bottomNavItems = remember(railNavItems) {
+        railNavItems.filterNot { it.route == ROUTE_CHAT }
     }
 
     val navigateTo: (String) -> Unit = remember(navController) {
@@ -347,12 +375,12 @@ private fun AuthenticatedTimetableShell(
         val useNavigationRail = maxWidth >= 700.dp
 
         Row(modifier = Modifier.fillMaxSize()) {
-            if (useNavigationRail) {
+            if (useNavigationRail && currentRoute != ROUTE_CHAT) {
                 NavigationRail(
                     modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
                 ) {
                     Spacer(modifier = Modifier.weight(0.1f))
-                    navItems.forEach { item ->
+                    railNavItems.forEach { item ->
                         val selected = currentRoute == item.route
                         NavigationRailItem(
                             selected = selected,
@@ -383,50 +411,66 @@ private fun AuthenticatedTimetableShell(
                 modifier = Modifier.weight(1f),
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
-                    val (headerEyebrow, headerTitle) = when (currentRoute) {
-                        ROUTE_TIMETABLE -> "Academic Schedule" to stringResource(R.string.app_name)
-                        ROUTE_INSIGHTS -> "Historical Intelligence" to "Schedule Advisor"
-                        ROUTE_WORKLOAD -> "Department Analytics" to "Workload Balance"
-                        ROUTE_PROFILE -> "Institutional Identity" to "SSO & Preferences"
-                        else -> "Faculty Workspace" to stringResource(R.string.app_name)
+                    if (currentRoute != ROUTE_CHAT) {
+                        val (headerEyebrow, headerTitle) = when (currentRoute) {
+                            ROUTE_TIMETABLE -> "Schedule" to stringResource(R.string.app_name)
+                            ROUTE_INSIGHTS -> "Intelligence" to "Advisor"
+                            ROUTE_WORKLOAD -> "Analytics" to "Workload"
+                            ROUTE_PROFILE -> "Identity" to "SSO"
+                            else -> "Workspace" to stringResource(R.string.app_name)
+                        }
+                        val facultyName = uiState.activeFaculty?.fullName ?: "Faculty"
+                        val termName = uiState.selectedSemester?.name ?: "Portal"
+                        EnterpriseCleanHeader(
+                            title = headerTitle,
+                            subtitle = "$facultyName · $termName",
+                            eyebrow = headerEyebrow,
+                            conflictCount = uiState.conflicts.size,
+                            isDarkMode = isDarkMode,
+                            onToggleTheme = { viewModel.toggleLightDarkMode(isDarkMode) },
+                            showExportPdf = currentRoute == ROUTE_TIMETABLE && uiState.sessions.isNotEmpty(),
+                            onExportPdfClick = { isExportSheetOpen = true },
+                            applyStatusBarPadding = true
+                        )
                     }
-                    val facultyName = uiState.activeFaculty?.fullName ?: "Faculty"
-                    val termName = uiState.selectedSemester?.name ?: "Academic Portal"
-                    EnterpriseCleanHeader(
-                        title = headerTitle,
-                        subtitle = "$facultyName · $termName",
-                        eyebrow = headerEyebrow,
-                        conflictCount = uiState.conflicts.size,
-                        isDarkMode = isDarkMode,
-                        onToggleTheme = { viewModel.toggleLightDarkMode(isDarkMode) },
-                        showExportPdf = currentRoute == ROUTE_TIMETABLE && uiState.sessions.isNotEmpty(),
-                        onExportPdfClick = { isExportSheetOpen = true },
-                        applyStatusBarPadding = true
-                    )
                 },
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 floatingActionButton = {
-                    if (currentRoute == ROUTE_TIMETABLE) {
-                        FloatingActionButton(
-                            onClick = {
-                                editingSession = null
-                                isEditorOpen = true
-                            },
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.testTag("add_session_fab")
+                    if (currentRoute != ROUTE_CHAT) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = stringResource(R.string.action_add_session)
+                            if (currentRoute == ROUTE_TIMETABLE) {
+                                SmallFloatingActionButton(
+                                    onClick = {
+                                        editingSession = null
+                                        isEditorOpen = true
+                                    },
+                                    shape = CircleShape,
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("add_session_fab")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Add,
+                                        contentDescription = stringResource(R.string.action_add_session)
+                                    )
+                                }
+                            }
+                            FloatingAiBotButton(
+                                onClick = { navigateTo(ROUTE_CHAT) },
+                                conflictCount = uiState.conflicts.size
                             )
                         }
                     }
                 },
                 bottomBar = {
-                    if (!useNavigationRail) {
+                    if (!useNavigationRail && currentRoute != ROUTE_CHAT) {
                         ModernAnimatedNavBar(
-                            items = navItems,
+                            items = bottomNavItems,
                             currentRoute = currentRoute,
                             onSelectRoute = navigateTo
                         )
@@ -442,9 +486,10 @@ private fun AuthenticatedTimetableShell(
                     val routeOrder = remember {
                         mapOf(
                             ROUTE_TIMETABLE to 0,
-                            ROUTE_INSIGHTS to 1,
-                            ROUTE_WORKLOAD to 2,
-                            ROUTE_PROFILE to 3
+                            ROUTE_CHAT to 1,
+                            ROUTE_INSIGHTS to 2,
+                            ROUTE_WORKLOAD to 3,
+                            ROUTE_PROFILE to 4
                         )
                     }
 
@@ -490,6 +535,16 @@ private fun AuthenticatedTimetableShell(
                                     isEditorOpen = true
                                 },
                                 onNavigateToAdvisor = { navigateTo(ROUTE_INSIGHTS) }
+                            )
+                        }
+                        composable(ROUTE_CHAT) {
+                            TimetableChatScreen(
+                                uiState = uiState,
+                                isDarkMode = isDarkMode,
+                                onSendInstruction = viewModel::sendChatInstruction,
+                                onClearHistory = viewModel::clearChatHistory,
+                                onUndoLastChange = viewModel::undoLastAutoUpdate,
+                                onViewTimetable = { navigateTo(ROUTE_TIMETABLE) }
                             )
                         }
                         composable(ROUTE_INSIGHTS) {

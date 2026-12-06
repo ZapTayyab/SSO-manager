@@ -1,6 +1,7 @@
 package com.example.di
 
 import android.content.Context
+import com.example.data.ai.GroqTimetableChatbotRepository
 import com.example.data.ai.SampleRecommendationAiRepository
 import com.example.data.local.JsonCredentialAndTimetableStore
 import com.example.data.local.ThemeAndSessionPreferences
@@ -9,6 +10,7 @@ import com.example.data.repository.JsonTimetableRepository
 import com.example.domain.repository.AuthRepository
 import com.example.domain.repository.PreferencesRepository
 import com.example.domain.repository.RecommendationAiRepository
+import com.example.domain.repository.TimetableChatbotRepository
 import com.example.domain.repository.TimetableRepository
 import com.example.domain.usecase.AnalyzeTimetableUseCase
 import com.example.domain.usecase.AutoResolveConflictsUseCase
@@ -37,6 +39,10 @@ class AppContainer(context: Context) {
 
     val aiRepository: RecommendationAiRepository by lazy {
         SampleRecommendationAiRepository()
+    }
+
+    val chatbotRepository: TimetableChatbotRepository by lazy {
+        GroqTimetableChatbotRepository()
     }
 
     val checkSessionConflictUseCase by lazy { CheckSessionConflictUseCase() }
