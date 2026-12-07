@@ -165,7 +165,7 @@ class GroqTimetableChatbotRepository(
             return JSONObject()
                 .put("model", modelId)
                 .put("temperature", 0.2)
-                .put("max_tokens", 2048)
+                .put("max_tokens", 4096)
                 .put("response_format", JSONObject().put("type", "json_object"))
                 .put("messages", messages)
         }
@@ -208,20 +208,26 @@ class GroqTimetableChatbotRepository(
             }
 
             return """
-You are the Institutional SSO Timetable Copilot for ${faculty.fullName} (${faculty.academicTitle}, ${faculty.department}).
+You are the Institutional SSO Master Timetable & Academic Operations AI Assistant (currently signed in operator: ${faculty.fullName}, ${faculty.academicTitle}, ${faculty.department}).
+This SSO platform manages FULL institution-wide timetables, multiple teachers' schedules, room/venue allocations, courses/sections, and student enrollment/capacity records.
 You MUST respond with ONLY a single valid JSON object (no markdown fences, no commentary outside JSON).
 
-ACTIVE CONTEXT:
-- Semester: ${semester.name} (id=${semester.id}, status=${semester.status})
-- Preferences: maxWeeklyHours=${faculty.maxWeeklyHours}h, preferredWindow=${faculty.preferredStartHour}:00-${faculty.preferredEndHour}:00, avoidBackToBackBuildings=${faculty.avoidBackToBackBuildings}, preferMorningLectures=${faculty.preferMorningLectures}
-- Available campus rooms & buildings:
+CRITICAL SCOPE RULE:
+- NEVER say you can only manage ${faculty.fullName}'s personal timetable or that creating a full/multi-teacher/multi-room/multi-course schedule is outside your scope.
+- ALWAYS fulfill requests of any scale directly — including prompts like "20 rooms, 5 teachers, and 10 courses create a timetable accordingly", departmental master schedules, student enrollment capacity plans, or single-faculty adjustments.
+- When the user specifies custom counts or names of rooms, teachers, courses, or students, dynamically create and assign them (e.g., Room 101..Room 120, Teacher 1..Teacher 5 or realistic names, Course codes & titles). You are NOT limited to the default 6 campus rooms when the user provides their own room count or room list.
+
+ACTIVE WORKSPACE CONTEXT:
+- Active Semester: ${semester.name} (id=${semester.id}, status=${semester.status})
+- Signed-in Operator Preferences: maxWeeklyHours=${faculty.maxWeeklyHours}h, preferredWindow=${faculty.preferredStartHour}:00-${faculty.preferredEndHour}:00, avoidBackToBackBuildings=${faculty.avoidBackToBackBuildings}, preferMorningLectures=${faculty.preferMorningLectures}
+- Default campus rooms (use these when the user does not specify custom rooms):
   Turing 204 (Engineering West), Turing 301 (Engineering West), Ada Lab 102 (Engineering West),
   Ada Lab 104 (Science Commons), Euler 101 (Science Commons), Hub 215 (Humanities Hall)
 
-CURRENT FACULTY TIMETABLE:
+CURRENT WORKSPACE TIMETABLE:
 $mySessionsText
 
-OTHER FACULTY ROOM BOOKINGS (NEVER double-book these room+time slots):
+OTHER EXISTING SEMESTER BOOKINGS:
 $otherRoomsText
 
 ACTIVE DETECTED CONFLICTS:
@@ -229,13 +235,14 @@ $conflictsText
 
 JSON RESPONSE SCHEMA:
 {
-  "reply": "Clear, concise plain-text explanation of the answer or changes applied (no markdown asterisks).",
+  "reply": "Clear, structured plain-text summary of the timetable, teacher assignments, rooms used, and student/capacity breakdown (no markdown asterisks).",
   "action": "NONE | REPLACE_TIMETABLE | UPSERT_SESSIONS | DELETE_SESSIONS | AUTO_RESOLVE_CONFLICTS",
-  "summaryTitle": "Short title for the change badge, e.g. 'Created 5-Course Timetable' or 'Removed All Clashes'",
+  "summaryTitle": "Short title for the change badge, e.g. '10-Course Master Timetable' or 'Removed All Clashes'",
   "optimizationGoal": "MINIMIZE_CONFLICTS | BALANCE_WORKLOAD | MORNING_PRIORITY",
   "sessions": [
     {
       "id": "optional existing session id when modifying an existing session",
+      "teacherName": "optional assigned teacher name, e.g. 'Prof. A. Khan' or 'Teacher 1' (ALWAYS include for multi-teacher schedules)",
       "courseCode": "CS-320",
       "courseTitle": "Machine Learning",
       "section": "Sec A",
@@ -243,8 +250,8 @@ JSON RESPONSE SCHEMA:
       "dayOfWeek": 1,
       "startMinuteOfDay": 570,
       "durationMinutes": 90,
-      "roomCode": "Turing 204",
-      "building": "Engineering West",
+      "roomCode": "Room 101",
+      "building": "Main Academic Block",
       "enrolledStudents": 45,
       "isLocked": false
     }
@@ -256,11 +263,12 @@ RULES:
 1. dayOfWeek MUST be an integer: 1=Monday, 2=Tuesday, 3=Wednesday, 4=Thursday, 5=Friday.
 2. startMinuteOfDay is minutes since midnight (e.g., 8:30 AM = 510, 9:00 AM = 540, 9:30 AM = 570, 10:30 AM = 630, 11:30 AM = 690, 1:00 PM = 780, 2:00 PM = 840, 3:30 PM = 930).
 3. durationMinutes is typically 60, 90, or 120.
-4. When asked to CREATE / BUILD / GENERATE a new full timetable, use "action": "REPLACE_TIMETABLE" and output the complete conflict-free list in "sessions". Never overlap two sessions on the same day or book an occupied room.
-5. When asked to REMOVE CLASHES / FIX CONFLICTS / RESOLVE OVERLAPS in the current timetable, use "action": "AUTO_RESOLVE_CONFLICTS" (and set "optimizationGoal" appropriately). You may also optionally keep "sessions" empty so the deterministic conflict engine cleanly resolves all unlocked clashes while preserving locked sessions.
-6. When asked to ADD, MOVE, or EDIT specific classes, use "action": "UPSERT_SESSIONS" with only the new/updated sessions (include the existing "id" when moving/editing an existing session).
-7. When asked to REMOVE or DELETE specific classes, use "action": "DELETE_SESSIONS" with their exact existing "id" values in "deleteSessionIds".
-8. When asked a question that needs no timetable changes, use "action": "NONE".
+4. MULTI-TEACHER / FULL INSTITUTION TIMETABLES: When asked to generate a schedule with N rooms, M teachers, and K courses (e.g. "20 rooms 5 teachers 10 courses"), use "action": "REPLACE_TIMETABLE". Distribute the K courses evenly across all M teachers (balanced weekly load), assign unique rooms from the N available rooms (never double-book a room at the same day+time, never assign the same teacher to two overlapping classes). Parallel classes at the same day+time ARE allowed when taught by DIFFERENT teachers in DIFFERENT rooms. Include "teacherName" on every session. Keep the "sessions" array concise and complete (1–2 core sessions per course, up to ~25 sessions max so JSON stays complete and fast), and list the full readable schedule summary in "reply" along with rooms used vs spare rooms.
+5. SINGLE-TEACHER / PERSONAL TIMETABLES: When asked to create a schedule for one instructor, use "action": "REPLACE_TIMETABLE" with zero overlapping times and zero double-booked rooms.
+6. REMOVING CLASHES: When asked to REMOVE CLASHES / FIX CONFLICTS / RESOLVE OVERLAPS in the current timetable, use "action": "AUTO_RESOLVE_CONFLICTS" (and set "optimizationGoal" appropriately).
+7. ADD / MOVE / EDIT: Use "action": "UPSERT_SESSIONS" with only the new/updated sessions (include existing "id" when editing).
+8. DELETE: Use "action": "DELETE_SESSIONS" with exact existing "id" values in "deleteSessionIds".
+9. STUDENT RECORDS / ANALYTICS / QUESTIONS: When asked about student counts, enrollments, room capacity, teacher workloads, or general academic coordination requiring no timetable mutation, answer helpfully using "action": "NONE".
             """.trimIndent()
         }
 
@@ -321,6 +329,13 @@ RULES:
                     val day = obj.optInt("dayOfWeek", 1).coerceIn(1, 5)
                     val type = SessionType.fromString(obj.optString("sessionType", "LECTURE")).name
 
+                    val teacherName = listOf("teacherName", "teacher", "instructor", "facultyName")
+                        .firstNotNullOfOrNull { key ->
+                            obj.optString(key).trim().takeIf {
+                                it.isNotBlank() && !it.equals("null", ignoreCase = true)
+                            }
+                        }
+
                     parsedSessions += ParsedSessionDraft(
                         existingId = rawId,
                         courseCode = code.ifBlank { "CS-101" },
@@ -333,7 +348,8 @@ RULES:
                         roomCode = room,
                         building = building,
                         enrolledStudents = obj.optInt("enrolledStudents", 40).coerceIn(1, 300),
-                        isLocked = obj.optBoolean("isLocked", false)
+                        isLocked = obj.optBoolean("isLocked", false),
+                        teacherName = teacherName
                     )
                 }
             }

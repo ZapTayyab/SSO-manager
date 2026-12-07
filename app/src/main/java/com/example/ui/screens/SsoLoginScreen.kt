@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,8 +32,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.DataObject
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -42,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +68,13 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.FacultyMember
 import com.example.domain.SavedSsoCredential
+import com.example.ui.theme.BentoLavender
+import com.example.ui.theme.BentoLavenderInk
+import com.example.ui.theme.BentoLime
+import com.example.ui.theme.BentoLimeInk
+import com.example.ui.theme.BentoPink
+import com.example.ui.theme.BentoPinkInk
+import com.example.ui.theme.DarkObsidian
 
 @Composable
 fun SsoLoginScreen(
@@ -74,6 +90,7 @@ fun SsoLoginScreen(
     var ssoInput by remember { mutableStateOf(savedCredential?.email ?: "evance@university.edu") }
     var passcode by remember { mutableStateOf(savedCredential?.passcode ?: "faculty2026") }
     var rememberInJson by remember { mutableStateOf(savedCredential?.rememberCredentials ?: true) }
+    var showDirectory by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(savedCredential) {
         if (savedCredential != null) {
@@ -92,7 +109,7 @@ fun SsoLoginScreen(
             contentScale = ContentScale.Crop
         )
 
-        // Atmospheric gradient scrim ensuring high-contrast readability in both Light and Dark mode
+        // Atmospheric gradient scrim matching obsidian dark / ivory light main theme
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -100,15 +117,15 @@ fun SsoLoginScreen(
                     Brush.verticalGradient(
                         colors = if (isDarkMode) {
                             listOf(
-                                Color(0xFF070C18).copy(alpha = 0.62f),
-                                Color(0xFF0B1120).copy(alpha = 0.88f),
-                                Color(0xFF0B1120).copy(alpha = 0.96f)
+                                DarkObsidian.copy(alpha = 0.60f),
+                                DarkObsidian.copy(alpha = 0.88f),
+                                DarkObsidian.copy(alpha = 0.97f)
                             )
                         } else {
                             listOf(
-                                Color(0xFF0E1D33).copy(alpha = 0.45f),
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.84f),
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.95f)
+                                DarkObsidian.copy(alpha = 0.44f),
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.86f),
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
                             )
                         }
                     )
@@ -170,30 +187,25 @@ fun SsoLoginScreen(
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
-                        color = Color.White.copy(alpha = 0.14f),
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
+                        color = BentoLime,
+                        shape = CircleShape
                     ) {
                         Text(
-                            text = "FACULTY TIMETABLE CLOUD",
+                            text = "FACULTY PORTAL",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
-                                letterSpacing = 1.2.sp,
-                                fontWeight = FontWeight.SemiBold
+                                letterSpacing = 1.1.sp,
+                                fontWeight = FontWeight.ExtraBold
                             ),
-                            color = Color.White,
+                            color = BentoLimeInk,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                         )
                     }
                     Text(
                         text = stringResource(R.string.sso_portal_title),
                         style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold,
                         color = Color.White
-                    )
-                    Text(
-                        text = stringResource(R.string.sso_portal_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.9f)
                     )
                 }
 
@@ -245,6 +257,7 @@ fun SsoLoginScreen(
                                 Icon(Icons.Filled.Badge, contentDescription = null)
                             },
                             singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("sso_identifier_input")
@@ -259,6 +272,7 @@ fun SsoLoginScreen(
                             },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("sso_passcode_input")
@@ -269,17 +283,11 @@ fun SsoLoginScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Save Credentials (JSON)",
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    text = "Short-term local JSON credential cache",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Text(
+                                text = "Remember credentials",
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f)
+                            )
                             Switch(
                                 checked = rememberInJson,
                                 onCheckedChange = { rememberInJson = it },
@@ -298,14 +306,20 @@ fun SsoLoginScreen(
                         Button(
                             onClick = { onSignInWithCredentials(ssoInput, passcode, rememberInJson) },
                             enabled = !isAuthenticating,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = BentoLime,
+                                contentColor = BentoLimeInk
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp)
+                                .height(52.dp)
                                 .testTag("sso_sign_in_button")
                         ) {
                             Text(
                                 text = stringResource(R.string.sso_sign_in_button),
-                                style = MaterialTheme.typography.labelLarge
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Icon(
@@ -317,73 +331,117 @@ fun SsoLoginScreen(
                     }
                 }
 
-                // Quick Faculty Directory Sign-In
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = stringResource(R.string.sso_directory_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onBackground
+                // Collapsible Quick Faculty Directory Sign-In (keeps login screen clean until tapped)
+                val badgePalettes = remember {
+                    listOf(
+                        BentoLime to BentoLimeInk,
+                        BentoLavender to BentoLavenderInk,
+                        BentoPink to BentoPinkInk
                     )
-                    directoryFaculty.forEach { faculty ->
-                        Card(
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { showDirectory = !showDirectory }
+                            .testTag("toggle_faculty_directory")
+                    ) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("sso_quick_faculty_${faculty.ssoId}")
-                                .clickable(enabled = !isAuthenticating) {
-                                    onSelectDirectoryFaculty(faculty.id, rememberInJson)
-                                },
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
-                            ),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.weight(1f)
+                            Text(
+                                text = stringResource(R.string.sso_directory_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Icon(
+                                imageVector = if (showDirectory) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = if (showDirectory) "Hide directory" else "Show directory",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = showDirectory,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            directoryFaculty.forEachIndexed { idx, faculty ->
+                                val (bg, ink) = badgePalettes[idx % badgePalettes.size]
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .testTag("sso_quick_faculty_${faculty.ssoId}")
+                                        .clickable(enabled = !isAuthenticating) {
+                                            onSelectDirectoryFaculty(faculty.id, rememberInJson)
+                                        },
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                 ) {
-                                    Box(
+                                    Row(
                                         modifier = Modifier
-                                            .size(42.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primaryContainer),
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text(
-                                            text = faculty.fullName
-                                                .split(" ")
-                                                .takeLast(2)
-                                                .joinToString("") { it.take(1) },
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                    Column {
-                                        Text(
-                                            text = faculty.fullName,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "${faculty.department} · SSO: ${faculty.ssoId}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(38.dp)
+                                                    .clip(CircleShape)
+                                                    .background(bg),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = faculty.fullName
+                                                        .split(" ")
+                                                        .takeLast(2)
+                                                        .joinToString("") { it.take(1) },
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = ink,
+                                                    fontWeight = FontWeight.ExtraBold
+                                                )
+                                            }
+                                            Column {
+                                                Text(
+                                                    text = faculty.fullName,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = faculty.department,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                            contentDescription = "Sign in as ${faculty.fullName}",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = "Sign in as ${faculty.fullName}",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
                             }
                         }
                     }

@@ -764,32 +764,47 @@ class TimetableViewModel(
             ChatActionType.REPLACE_TIMETABLE -> {
                 if (plan.sessions.isEmpty()) return null
                 lastSnapshotForUndo = semester.id to currentSessions
+                val distinctTeachers = plan.sessions
+                    .mapNotNull { it.teacherName?.trim()?.lowercase() }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                val isMultiTeacherMaster = distinctTeachers.size > 1
+
                 val draftSessions = plan.sessions.map { draft ->
                     draftToCourseSession(
                         draft = draft,
                         facultyId = faculty.id,
                         semesterId = semester.id,
-                        note = "Created by Groq AI Copilot",
+                        note = if (!draft.teacherName.isNullOrBlank()) {
+                            "Teacher: ${draft.teacherName} · Created by SSO AI Assistant"
+                        } else {
+                            "Created by SSO AI Assistant"
+                        },
                         now = now
                     )
                 }
-                // Run a deterministic clash-removal pass if any severe overlap slipped into Groq's draft
-                val initialConflicts = TimetableIntelligenceEngine.detectConflicts(
-                    faculty = faculty,
-                    facultySessions = draftSessions,
-                    allSemesterSessions = otherFacultySessions + draftSessions,
-                    historicalExperiences = historicalExperiences
-                )
-                val finalSessions = if (initialConflicts.any { it.type.isSevere }) {
-                    TimetableIntelligenceEngine.autoResolveConflicts(
+                // Run single-faculty clash-removal only for single-teacher schedules;
+                // multi-teacher master schedules legitimately run parallel classes in separate rooms.
+                val finalSessions = if (isMultiTeacherMaster) {
+                    draftSessions
+                } else {
+                    val initialConflicts = TimetableIntelligenceEngine.detectConflicts(
                         faculty = faculty,
                         facultySessions = draftSessions,
                         allSemesterSessions = otherFacultySessions + draftSessions,
-                        historicalExperiences = historicalExperiences,
-                        goal = plan.optimizationGoal
-                    ).updatedSessions
-                } else {
-                    draftSessions
+                        historicalExperiences = historicalExperiences
+                    )
+                    if (initialConflicts.any { it.type.isSevere }) {
+                        TimetableIntelligenceEngine.autoResolveConflicts(
+                            faculty = faculty,
+                            facultySessions = draftSessions,
+                            allSemesterSessions = otherFacultySessions + draftSessions,
+                            historicalExperiences = historicalExperiences,
+                            goal = plan.optimizationGoal
+                        ).updatedSessions
+                    } else {
+                        draftSessions
+                    }
                 }
 
                 timetableRepository.replaceFacultySemesterSessions(
@@ -797,14 +812,22 @@ class TimetableViewModel(
                     semesterId = semester.id,
                     newSessions = finalSessions,
                     actionTitle = plan.summaryTitle,
-                    summary = "Groq AI Copilot created ${finalSessions.size} sessions for ${semester.name}."
+                    summary = if (isMultiTeacherMaster) {
+                        "SSO AI Assistant created a master schedule (${finalSessions.size} sessions, ${distinctTeachers.size} teachers) for ${semester.name}."
+                    } else {
+                        "SSO AI Assistant created ${finalSessions.size} sessions for ${semester.name}."
+                    }
                 )
-                val conflictsAfter = TimetableIntelligenceEngine.detectConflicts(
-                    faculty = faculty,
-                    facultySessions = finalSessions,
-                    allSemesterSessions = otherFacultySessions + finalSessions,
-                    historicalExperiences = historicalExperiences
-                ).size
+                val conflictsAfter = if (isMultiTeacherMaster) {
+                    countMasterRoomAndTeacherClashes(plan.sessions)
+                } else {
+                    TimetableIntelligenceEngine.detectConflicts(
+                        faculty = faculty,
+                        facultySessions = finalSessions,
+                        allSemesterSessions = otherFacultySessions + finalSessions,
+                        historicalExperiences = historicalExperiences
+                    ).size
+                }
                 ChatAppliedChange(
                     actionType = plan.action,
                     summaryTitle = plan.summaryTitle,
@@ -888,6 +911,26 @@ class TimetableViewModel(
         }
     }
 
+    private fun countMasterRoomAndTeacherClashes(drafts: List<ParsedSessionDraft>): Int {
+        var clashes = 0
+        for (i in drafts.indices) {
+            val a = drafts[i]
+            val aEnd = a.startMinuteOfDay + a.durationMinutes
+            for (j in i + 1 until drafts.size) {
+                val b = drafts[j]
+                if (a.dayOfWeek != b.dayOfWeek) continue
+                val bEnd = b.startMinuteOfDay + b.durationMinutes
+                val overlaps = a.startMinuteOfDay < bEnd && b.startMinuteOfDay < aEnd
+                if (!overlaps) continue
+                val sameRoom = a.roomCode.equals(b.roomCode, ignoreCase = true)
+                val sameTeacher = !a.teacherName.isNullOrBlank() &&
+                    a.teacherName.equals(b.teacherName, ignoreCase = true)
+                if (sameRoom || sameTeacher) clashes++
+            }
+        }
+        return clashes
+    }
+
     private fun draftToCourseSession(
         draft: ParsedSessionDraft,
         facultyId: String,
@@ -895,25 +938,35 @@ class TimetableViewModel(
         note: String,
         now: Long,
         resolvedId: String? = null
-    ): CourseSession = CourseSession(
-        id = resolvedId ?: draft.existingId ?: "ses_${UUID.randomUUID().toString().take(8)}",
-        facultyId = facultyId,
-        semesterId = semesterId,
-        courseCode = draft.courseCode,
-        courseTitle = draft.courseTitle,
-        section = draft.section,
-        sessionType = draft.sessionType,
-        dayOfWeek = draft.dayOfWeek,
-        startMinuteOfDay = draft.startMinuteOfDay,
-        durationMinutes = draft.durationMinutes,
-        roomCode = draft.roomCode,
-        building = draft.building,
-        enrolledStudents = draft.enrolledStudents,
-        capacity = (draft.enrolledStudents + 15).coerceAtLeast(30),
-        isLocked = draft.isLocked,
-        sourceNote = note,
-        updatedAtMillis = now
-    )
+    ): CourseSession {
+        val teacherSuffix = draft.teacherName?.trim()?.takeIf {
+            it.isNotBlank() && !draft.section.contains(it, ignoreCase = true)
+        }
+        val formattedSection = if (teacherSuffix != null) {
+            "${draft.section} · $teacherSuffix"
+        } else {
+            draft.section
+        }
+        return CourseSession(
+            id = resolvedId ?: draft.existingId ?: "ses_${UUID.randomUUID().toString().take(8)}",
+            facultyId = facultyId,
+            semesterId = semesterId,
+            courseCode = draft.courseCode,
+            courseTitle = draft.courseTitle,
+            section = formattedSection,
+            sessionType = draft.sessionType,
+            dayOfWeek = draft.dayOfWeek,
+            startMinuteOfDay = draft.startMinuteOfDay,
+            durationMinutes = draft.durationMinutes,
+            roomCode = draft.roomCode,
+            building = draft.building,
+            enrolledStudents = draft.enrolledStudents,
+            capacity = (draft.enrolledStudents + 15).coerceAtLeast(30),
+            isLocked = draft.isLocked,
+            sourceNote = note,
+            updatedAtMillis = now
+        )
+    }
 
     private fun appendAssistantMessage(
         text: String,

@@ -1640,11 +1640,20 @@ fun SessionEditorBottomSheet(
                         )
                     },
                     enabled = courseCode.isNotBlank() && courseTitle.isNotBlank(),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BentoLime,
+                        contentColor = BentoLimeInk
+                    ),
                     modifier = Modifier
                         .weight(1.4f)
+                        .height(48.dp)
                         .testTag("save_session_button")
                 ) {
-                    Text(if (initialSession == null) "Add to Timetable" else "Save Changes")
+                    Text(
+                        text = if (initialSession == null) "Add Class" else "Save",
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
@@ -1704,6 +1713,11 @@ fun PdfExportBottomSheet(
             Button(
                 onClick = onSaveToDevice,
                 enabled = !isExporting,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BentoLime,
+                    contentColor = BentoLimeInk
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -1711,12 +1725,13 @@ fun PdfExportBottomSheet(
             ) {
                 Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Save PDF to Device")
+                Text("Save PDF", fontWeight = FontWeight.Bold)
             }
 
             OutlinedButton(
                 onClick = onSharePdf,
                 enabled = !isExporting,
+                shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -1730,6 +1745,7 @@ fun PdfExportBottomSheet(
             OutlinedButton(
                 onClick = onPrintPdf,
                 enabled = !isExporting,
+                shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp)
@@ -1737,7 +1753,7 @@ fun PdfExportBottomSheet(
             ) {
                 Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Print Weekly Schedule")
+                Text("Print Schedule")
             }
 
             TextButton(

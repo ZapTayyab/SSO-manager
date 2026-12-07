@@ -100,7 +100,6 @@ import com.example.ui.theme.BentoLime
 import com.example.ui.theme.BentoLimeInk
 import com.example.ui.theme.BentoPink
 import com.example.ui.theme.BentoPinkInk
-import com.example.ui.theme.BrandLogoNavy
 import com.example.ui.viewmodel.MainUiState
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -232,8 +231,8 @@ fun TimetableChatScreen(
                 ),
                 BentoHistoryItem(
                     tag = "prompt_friday_free_row",
-                    label = "Build a 5-course CS schedule with Friday free",
-                    prompt = "Create a fresh, conflict-free 5-course computer science weekly timetable spread evenly across Monday to Thursday with Friday free.",
+                    label = "20 rooms, 5 teachers, 10 courses timetable",
+                    prompt = "We have 20 rooms, 5 teachers, and 10 courses. Create a complete conflict-free weekly timetable accordingly with balanced teacher hours and room assignments.",
                     badgeColor = BentoPink,
                     iconTint = BentoPinkInk,
                     icon = Icons.Filled.CalendarMonth
@@ -266,7 +265,7 @@ fun TimetableChatScreen(
 
         // Delicate concentric topographic contour lines in top-right corner
         TopographicContourOverlay(
-            lineColor = if (isDarkMode) Color.White else BrandLogoNavy,
+            lineColor = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .fillMaxWidth(0.75f)
@@ -1061,8 +1060,8 @@ private fun ChatMessageBubble(
     onViewTimetable: () -> Unit
 ) {
     val isUser = message.role == ChatRole.USER
-    val userContainer = if (isDarkMode) BentoLime else BrandLogoNavy
-    val userContent = if (isDarkMode) BentoLimeInk else Color.White
+    val userContainer = MaterialTheme.colorScheme.primary
+    val userContent = MaterialTheme.colorScheme.onPrimary
 
     Row(
         modifier = Modifier.fillMaxWidth(),

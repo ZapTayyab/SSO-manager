@@ -53,7 +53,8 @@ data class ParsedSessionDraft(
     val roomCode: String,
     val building: String,
     val enrolledStudents: Int,
-    val isLocked: Boolean
+    val isLocked: Boolean,
+    val teacherName: String? = null
 )
 
 @Immutable
